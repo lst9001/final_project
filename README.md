@@ -32,7 +32,7 @@ FinMind https://finmind.github.io/tutor/TaiwanMarket/DataList/ ｜API https://ap
 Colab Secret 名稱沿用 Groq，開啟存取權。AI 區塊設 RUN_AI=True，可在 demo 或 live 使用。預設 openai/gpt-oss-120b，可改 openai/gpt-oss-20b。使用 OpenAI SDK 但請求只送往 Groq，不需 OpenAI 金鑰。免費額度依帳號及模型而定：https://console.groq.com/docs/rate-limits 。429 時暫停後再試。
 
 ## v2.3 Gradio 介面（優先使用）
-上傳 Stock_Watch_Agent_v23.ipynb 到 Colab，依序執行四個程式區塊（安裝、寫入核心、Secrets、測試），最後啟動介面。登入帳號 student，密碼由啟動區塊隨機產生或使用 GRADIO_PASSWORD。勿公開密碼或分享給陌生人；分享網址是臨時的，Colab 停止即失效。分享 Notebook 不會分享金鑰。demo 不需要金鑰；Groq AI 仍需 Groq secret。真實推播僅 live 且勾選確認。介面六分頁：綜合、AI、財報、回測、巡檢通知、排程說明。單股使用清單第一檔，多股巡檢使用全清單（最多十檔）。
+上傳 Stock_Watch_Agent_v23.ipynb 到 Colab，依序執行四個程式區塊（安裝、寫入核心、Secrets、測試），最後啟動介面。登入帳號 student，密碼由啟動區塊隨機產生或使用 GRADIO_PASSWORD。勿公開密碼或分享給陌生人；分享網址是臨時的，Colab 停止即失效。分享 Notebook 不會分享金鑰。demo 不需要金鑰；Groq AI 仍需 Groq secret。真實推播僅 live 且勾選確認。介面七分頁：綜合、AI、財報、回測、盤前市場、巡檢通知、排程說明。單股使用清單第一檔，多股巡檢使用全清單（最多十檔）。
 本地：`pip install -r requirements.txt`、`pytest -q`、`python app.py`。原 GitHub Actions 排程保持獨立，部署時需完整 ZIP，未驗證實際部署。測試涵蓋 18 組原測試與 10 組介面測試，非真實 API 或 Colab 瀏覽器驗證。主要儀表板採 Plotly 中文互動圖表，回測圖仍為英文。Gradio 基礎驗證非正式生產環境安全控制。
 
 新版：深色表格、八張摘要卡、成交量與股價互動圖、法人累積曲線及股權環形圖。缺資料不補造。
@@ -42,7 +42,7 @@ Colab Secret 名稱沿用 Groq，開啟存取權。AI 區塊設 RUN_AI=True，�
 1. 透過 Telegram @BotFather 執行 /newbot 建立 Bot。將 token 存入 Colab Secrets 的 TELEGRAM_BOT_TOKEN。
 2. 開啟新 Bot 聊天室並傳送 /start。使用 Bot API getUpdates 取得自己的 chat.id，存入 TELEGRAM_CHAT_ID。不要公開 token 或含 token 的網址。
 3. 授權兩個 Secrets 的筆記本存取權，重新執行讀取金鑰的 cell，再啟動 Gradio。
-4. 選 live、輸入觀察清單，在「05 盤後巡檢與通知」勾選確認，再按發送 Telegram。每次重新掃描全清單，即使沒有警示亦發送摘要，包含代號、日期、籌碼分數、警示、缺失資料。demo 禁止發送。
+4. 選 live、輸入觀察清單，在「06 盤後巡檢與通知」勾選確認，再按發送 Telegram。每次重新掃描全清單，即使沒有警示亦發送摘要，包含代號、日期、籌碼分數、警示、缺失資料。demo 禁止發送。
 5. 自動通知：部署 ZIP 內 GitHub Actions，設定 repository Actions secrets FINMIND_TOKEN、TELEGRAM_BOT_TOKEN、TELEGRAM_CHAT_ID，修改 workflow 的 --symbols 清單。預設平日台灣時間 15:30，可能延遲；不是即時監控。排程通知含日期、警示、缺項，不含籌碼分數。兩種通知皆未包含完整 AI 新聞報告。
 
 ## v2.5 更新
@@ -51,3 +51,14 @@ Colab Secret 名稱沿用 Groq，開啟存取權。AI 區塊設 RUN_AI=True，�
 - 財報：手動上傳或嘗試取得 TWSE 公司資料 PDF（非完整財報），正式法說會仍需自行取得。自動下載未線上驗證。
 - Telegram：Notebook 第六段啟動 owner-only polling，僅允許設定的私人聊天室，指令 /help。觀察清單存本地 JSON，Colab 重置會遺失；與 Gradio 清單獨立。/price、/chip 目前回傳綜合報告。自然語言透過 Groq，未線上驗證。停止 bot.stop.set()；勿同時使用其他 polling 或 webhook。Colab 關閉即停止。GitHub Actions 仍為獨立盤後排程，尚未部署；無常駐自動異常去重通知。
 - 保留 v2.5 深色介面及原核心功能，沒有券商下單。所有測試為離線/Mock；不代表真實資料已驗證。
+
+## Gradio 分頁順序
+- 01 綜合儀表板
+- 02 Groq AI 研究
+- 03 財報 RAG
+- 04 策略回測
+- 05 盤前市場
+- 06 盤後巡檢與通知
+- 07 排程與限制
+
+分頁編號與 Notebook 執行區塊編號不同。第 5 個 Notebook 程式區塊仍為啟動 Gradio；第 6 個為 Telegram 監聽；第 7 個為盤前預覽。

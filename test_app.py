@@ -50,3 +50,9 @@ def test_control_colors():
         for k,v in app.CONTROL_COLORS.items():
             assert getattr(app.THEME,k+suffix)==v
     assert ':checked' in app.CSS and 'aria-selected=true' in app.CSS
+
+
+def test_tab_order_v26():
+    ui = app.build()
+    labels = [c['props']['label'] for c in ui.config['components'] if c['type'] == 'tabitem']
+    assert labels == ["01 綜合儀表板","02 Groq AI 研究","03 財報 RAG","04 策略回測","05 盤前市場","06 盤後巡檢與通知","07 排程與限制"]

@@ -186,14 +186,14 @@ def build():
             with gr.Row(): fast=gr.Number(value=5,label='短均線'); slow=gr.Number(value=20,label='長均線')
             with gr.Row(): fee=gr.Number(value=.1425,label='手續費 %'); tax=gr.Number(value=.3,label='賣出稅 %'); slip=gr.Number(value=.1,label='滑價 %')
             bb=gr.Button('執行歷史回測'); bm=gr.Dataframe(interactive=False,label='績效'); bp=gr.Plot(label='資產曲線'); bb.click(guard(simulate),[mode,code,fast,slow,fee,tax,slip],[bm,bp])
-        with gr.Tab('05 盤後巡檢與通知'):
-            sb=gr.Button('掃描觀察清單'); st=gr.Dataframe(interactive=False); sf=gr.File(label='下載 JSON 報告'); sr=gr.JSON(label='完整巡檢結果'); sb.click(guard(scan_ui),[mode,code,broker],[st,sf,sr]); confirm=gr.Checkbox(label='確認向已設定的 Telegram 聊天室實際發送'); nb=gr.Button('發送 Telegram'); no=gr.Textbox(interactive=False,label='通知狀態'); nb.click(guard(notify),[mode,code,broker,confirm],no)
-        with gr.Tab('07 盤前市場'):
+        with gr.Tab('05 盤前市場'):
             from v26 import premarket_ui
             gr.Markdown('美股、VIX、試撮及夜盤；免費試撮權限不足時明確標示，不使用昨日替代。')
             pm=gr.Button('取得盤前市場快照',variant='primary'); ph=gr.Markdown(); pp=gr.Plot(); pt=gr.Dataframe(interactive=False); pr=gr.Textbox(label='盤前完整報告',lines=16,interactive=False)
             pm.click(guard(premarket_ui),[mode],[ph,pp,pt,pr])
-        with gr.Tab('06 排程與限制'):
+        with gr.Tab('06 盤後巡檢與通知'):
+            sb=gr.Button('掃描觀察清單'); st=gr.Dataframe(interactive=False); sf=gr.File(label='下載 JSON 報告'); sr=gr.JSON(label='完整巡檢結果'); sb.click(guard(scan_ui),[mode,code,broker],[st,sf,sr]); confirm=gr.Checkbox(label='確認向已設定的 Telegram 聊天室實際發送'); nb=gr.Button('發送 Telegram'); no=gr.Textbox(interactive=False,label='通知狀態'); nb.click(guard(notify),[mode,code,broker,confirm],no)
+        with gr.Tab('07 排程與限制'):
             gr.Markdown('GitHub Actions 排程保留於完整 ZIP 的 `.github/workflows/monitor.yml`；台灣時間平日 15:30。需自行部署與驗證，Colab 關閉即停止網頁。美股僅日線與新聞；分點需權限；新聞僅標題；籌碼權重未校準。')
     return app
 
