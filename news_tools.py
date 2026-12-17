@@ -8,7 +8,7 @@ def company_name(symbol):
     if symbol in NAMES: return NAMES[symbol]
     if symbol[0].isdigit():
         try:
-            r=requests.get('https://api.finmindtrade.com/api/v4/data',params={'dataset':'TaiwanStockInfo'},timeout=15); r.raise_for_status()
+            r=requests.get('https://api.finmindtrade.com/api/v4/data',params={'dataset':'TaiwanStockInfo'},timeout=(3,6)); r.raise_for_status()
             return next(str(x['stock_name']) for x in r.json()['data'] if str(x['stock_id'])==symbol)
         except Exception: pass
     return symbol
@@ -29,7 +29,7 @@ def filter_entries(entries,symbol,name,now=None):
 def fetch_news(symbol):
     import feedparser
     name=company_name(symbol); url='https://news.google.com/rss/search?'+urlencode({'q':f'"{name}" when:7d','hl':'zh-TW','gl':'TW','ceid':'TW:zh-Hant'})
-    r=requests.get(url,timeout=15); r.raise_for_status(); return filter_entries(feedparser.parse(r.content).entries,symbol,name)
+    r=requests.get(url,timeout=(3,6)); r.raise_for_status(); return filter_entries(feedparser.parse(r.content).entries,symbol,name)
 def render_news(items):
     if not items: return '<p>近七日沒有通過公司與日期篩選的新聞，或來源未提供資料。</p>'
     out=[]

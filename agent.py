@@ -28,13 +28,22 @@ def demo(symbol):
     return {'price':p,'institution':inst,'holders':h,'foreign':pd.DataFrame({'date':d,'ForeignInvestmentSharesRatio':np.linspace(30,31,len(d))}),'margin':pd.DataFrame({'date':d,'MarginPurchaseTodayBalance':np.linspace(1000,1200,len(d)),'ShortSaleTodayBalance':100}),'short':pd.DataFrame({'date':d,'short_balance':np.linspace(100,200,len(d))}),'revenue':pd.DataFrame({'date':['2024-06-01','2025-06-01'],'revenue':[1000000,1200000],'revenue_year':[2024,2025],'revenue_month':[6,6]}),'financial':pd.DataFrame({'date':['2025-03-31']*4,'type':['Revenue','GrossProfit','OperatingIncome','IncomeAfterTaxes'],'value':[100,55,40,30]}),'broker':pd.DataFrame({'date':[d[-1]]*3,'securities_trader':['A','B','C'],'buy':[100,70,0],'sell':[0,20,150]})}
 class Source:
     def __init__(self,mode='demo',broker=False):
-        if mode not in ('demo','live'): raise ValueError('mode')
-        self.mode=mode; self.broker=broker; self.cache={}
+        if mode not in ('demo','live','snapshot'): raise ValueError('mode')
+        self.mode=mode; self.broker=broker; self.cache={}; self.timings={}; self.captured_at=None
     def fetch(self,symbol):
         validate_symbol(symbol)
-        if self.mode=='live':
-            return v26.cached(('stock',symbol,self.broker,str(now_tw().date())),300,lambda:self._fetch(symbol))
+        if self.mode=='snapshot':
+            from speed import snapshot_data
+            data,errors,self.captured_at=snapshot_data(symbol)
+            return data,errors
         return self._fetch(symbol)
+    def price_only(self,symbol):
+        if self.mode=='live' and symbol[0].isdigit():
+            from speed import load_tw
+            data,errors,timing=load_tw(symbol,self.broker,DATASETS,True)
+            self.timings.update(timing)
+            return data,errors
+        return self.fetch(symbol)
     def _fetch(self,symbol):
         validate_symbol(symbol)
         if symbol in self.cache and time.monotonic()-self.cache[symbol][0]<300: return self.cache[symbol][1]
@@ -43,21 +52,12 @@ class Source:
         elif not symbol[0].isdigit():
             try:
                 import yfinance as yf
-                p=yf.Ticker(symbol).history(period='1y',auto_adjust=False).reset_index(); p.columns=[str(x).lower() for x in p.columns]; out['price']=p.rename(columns={'volume':'Trading_Volume'}); out['price']['date']=pd.to_datetime(out['price']['date']).dt.strftime('%Y-%m-%d')
+                p=yf.Ticker(symbol).history(period='1y',auto_adjust=False,timeout=8).reset_index(); p.columns=[str(x).lower() for x in p.columns]; out['price']=p.rename(columns={'volume':'Trading_Volume'}); out['price']['date']=pd.to_datetime(out['price']['date']).dt.strftime('%Y-%m-%d')
             except Exception as e: errors['price']=type(e).__name__
             errors['chip']='美股籌碼與基本面未串接'
         else:
-            for k,ds in DATASETS.items():
-                if k=='broker' and not self.broker: errors[k]='未啟用付費分點'; continue
-                try:
-                    token=os.getenv('FINMIND_TOKEN',''); headers={'Authorization':'Bearer '+token} if token else {}
-                    params={'dataset':ds,'data_id':symbol,'start_date':str(now_tw().date()-timedelta(days=800 if k in ('revenue','financial') else 380)),'end_date':str(now_tw().date())}
-                    url='https://api.finmindtrade.com/api/v4/data'
-                    if k=='broker': url='https://api.finmindtrade.com/api/v4/taiwan_stock_trading_daily_report'; params={'data_id':symbol,'date':str(expected_day(now_tw()))}
-                    r=requests.get(url,params=params,headers=headers,timeout=20); r.raise_for_status(); j=r.json(); out[k]=pd.DataFrame(j['data']);
-                    if out[k].empty: errors[k]='無資料／權限或日期待確認'
-                except Exception as e: errors[k]=type(e).__name__
-        if self.mode=='live' and symbol[0].isdigit(): v26.holder_fallback(symbol,out,errors)
+            from speed import load_tw
+            out,errors,self.timings=load_tw(symbol,self.broker,DATASETS)
         self.cache[symbol]=(time.monotonic(),(out,errors)); return out,errors
 
 def prices(df):
@@ -130,12 +130,16 @@ def analyze(symbol,source):
     if abs(tech['daily_pct'])>=3: alerts.append('單日漲跌達3%')
     if tech['high20'] and tech['volume_ratio'] and last.close>tech['high20'] and tech['volume_ratio']>=2: alerts.append('爆量突破前20日收盤高點')
     weights={'institution':30,'holders':25,'margin':20,'short':10,'alignment':15}; used={k:v for k,v in factors.items() if v is not None}; coverage=sum(weights[k] for k in used); score=sum(weights[k]*v for k,v in used.items())/coverage if coverage>=60 else None
-    return {'symbol':symbol,'mode':source.mode,'freshness':audit(data,errors,source.mode,symbol),'technical':tech,'fundamental':fundamental,'chip':chip,'score':score,'score_coverage':coverage,'score_factors':used,'alerts':alerts,'errors':errors,'source':'synthetic demo' if source.mode=='demo' else ('FinMind https://finmind.github.io/' if symbol[0].isdigit() else 'Yahoo Finance via yfinance')},p,tables
+    return {'symbol':symbol,'mode':source.mode,'freshness':audit(data,errors,source.mode,symbol),'technical':tech,'fundamental':fundamental,'chip':chip,'score':score,'score_coverage':coverage,'score_factors':used,'alerts':alerts,'errors':errors,'source':'歷史真實快照 '+str(source.captured_at) if source.mode=='snapshot' else 'synthetic demo' if source.mode=='demo' else ('FinMind https://finmind.github.io/' if symbol[0].isdigit() else 'Yahoo Finance via yfinance')},p,tables
 
 def news(symbol,mode='demo'):
     if mode=='demo': return [{'id':'N1','title':'模擬：公司公布營收成長','url':None,'date':'2025-06-01'},{'id':'N2','title':'模擬：產業需求不確定性增加','url':None,'date':'2025-06-02'}]
+    if mode=='snapshot':
+        from speed import read_snapshot
+        return read_snapshot(symbol)['news']
     from news_tools import fetch_news
-    return v26.cached(('news',symbol),300,lambda:fetch_news(symbol))
+    from speed import cached
+    return cached(('news',symbol),900,lambda:fetch_news(symbol))[0]
 
 def pdf_search(path,question,k=4):
     from rag import search

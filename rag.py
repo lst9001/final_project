@@ -137,6 +137,10 @@ def search(path,question,k=4,semantic=False,ocr=False,embedder=None,tables_enabl
                 info['warnings']=info['warnings']+['語意模型未能載入或執行，已回退 TF-IDF']
         score=lexical if sem is None else .55*lexical+.45*sem
         valid=(lexical>=.035) if sem is None else ((lexical>=.035)|(sem>=.55))
+        metric=metric_for(question)
+        if metric and not semantic:
+            hits=metric_evidence(chunks,metric)
+            return [dict(c,file=Path(path).name,similarity=None,lexical=None,semantic=None) for c in hits[:max(1,min(int(k),8))]],info
         out=[]
         for i in np.argsort(score)[::-1]:
             if not valid[i]: continue
@@ -151,3 +155,49 @@ def clear_cache():
         _vectors.cache_clear()
         _parse.cache_clear()
         _lexical_index.cache_clear()
+
+# Specific financial line evidence; never guess a period or a currency.
+METRICS={
+ '營收':r'(?<![A-Za-z])(?:net\s+(?:revenue|sales)|(?:total\s+)?revenue|net sales)(?![A-Za-z])|營業收入|營收',
+ '毛利率':r'(?<![A-Za-z])gross\s+(?:profit\s+)?margin(?![A-Za-z])|毛利率',
+ '每股盈餘 EPS':r'(?<![A-Za-z])(?:earnings\s+per\s+share|EPS)(?![A-Za-z])|每股盈餘',
+ '營運展望':r'\b(?:outlook|guidance|forecast|expect(?:s|ed)?|projected)\b|展望|預期|財測',
+}
+def metric_for(q):
+    return next((k for k in METRICS if q.strip().casefold()==k.casefold()),None)
+
+def metric_evidence(chunks,metric):
+    pattern=re.compile(METRICS[metric],re.I)
+    found=[]; seen=set()
+    for c in chunks:
+        lines=c['text'].splitlines()
+        for i,line in enumerate(lines):
+            if not pattern.search(line): continue
+            # Include adjacent numeric rows only, never unrelated paragraph.
+            text=line.strip()
+            if not re.search(r'\d',text) and i+1<len(lines) and re.fullmatch(r'[\d\s,.$%()−–+\-|]+',lines[i+1]):
+                text+=' | '+lines[i+1].strip()
+            if metric=='營運展望' and not re.search(r'quarter|year|revenue|margin|demand|growth|季度|營收|毛利率|需求|成長',text,re.I): continue
+            if (c['page'],text) in seen: continue
+            seen.add((c['page'],text))
+            found.append(dict(c,id=c['id']+'-L'+str(i),text=text))
+    return found
+
+def extract_metrics(path,ocr=False,tables_enabled=False):
+    raw=read_pdf(path)
+    with _LOCK: chunks,info=_parse(raw,bool(ocr),bool(tables_enabled))
+    result=[]
+    for metric in METRICS:
+        rows=metric_evidence(chunks,metric)
+        # Values are deliberately candidates, not final interpreted financial figures.
+        for row in rows[:3]:
+            text=row['text']
+            if metric=='毛利率': vals=re.findall(r'\d+(?:\.\d+)?\s*(?:%|percent)',text,re.I)
+            elif metric=='營運展望': vals=[]
+            else:
+                match=re.search(METRICS[metric],text,re.I)
+                tail=text[match.end():] if match else ''
+                vals=re.findall(r'(?<![A-Za-z])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s*(?:billion|million|thousand|元|億|萬))?',tail,re.I)
+            result.append([metric,' / '.join(vals) if vals else '請核對原文',row['page'],text,'候選值；期間與單位須核對'])
+        if not rows: result.append([metric,'未找到明確證據',None,'','不代表全文沒有'])
+    return result

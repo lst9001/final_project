@@ -8,3 +8,5 @@ watchlist.json
 .ipynb_checkpoints/
 bot_watchlist.json
 .stockwatch_state/
+
+.stockwatch_snapshots/

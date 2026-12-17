@@ -47,7 +47,7 @@ def parse_tdcc(frame,symbol,today=None):
     x['HoldingSharesLevel']=x.grade.astype(int).map(lambda v:LEVELS[v-1]); return x[['date','HoldingSharesLevel','percent']].reset_index(drop=True)
 
 def tdcc_download():
-    r=requests.get(TDCC_URL,timeout=20); r.raise_for_status()
+    r=requests.get(TDCC_URL,timeout=(3,6)); r.raise_for_status()
     for enc in ('utf-8-sig','cp950'):
         try: return pd.read_csv(io.BytesIO(r.content),encoding=enc,dtype=str)
         except UnicodeError: continue
@@ -93,7 +93,7 @@ def format_report(r):
     from news_tools import NAMES
     s=r['symbol']; t=r.get('technical',{}); f=r.get('fundamental',{}); c=r.get('chip',{}); fresh=r.get('freshness',{}); errors=r.get('errors',{})
     def line(label,key,data,suffix=''): return label+'：'+fmt(data.get(key),suffix)
-    lines=[f'📊 {s} {NAMES.get(s,"")}｜'+('合成資料示範' if r.get('mode')=='demo' else '盤後個股報告'),f'行情日期：{t.get("date") or "無資料"}；檢查時間：{fresh.get("checked_at","無資料")}', '【股價與技術面】',line('收盤價','close',t),line('單日漲跌','daily_pct',t,'%'),line('成交量（股）','volume',t), 'MA5 / MA20 / MA60：'+' / '.join(fmt(t.get(k)) for k in ('ma5','ma20','ma60')),line('相對20日均量','volume_ratio',t,'倍'),line('前20日收盤高點','high20',t),'【基本面】',line('月營收（來源原始金額）','revenue',f),line('營收年增','revenue_yoy',f,'%'),'毛利率 / 營業利益率 / 淨利率：'+' / '.join(fmt(f.get(k),'%') for k in ('gross_margin','operating_margin','net_margin')),'【籌碼面】',f'籌碼評分：{fmt(r.get("score"))} / 100；評分覆蓋率：{fmt(r.get("score_coverage"),"%")}（規則評分，非上漲機率）']
+    lines=[f'📊 {s} {NAMES.get(s,"")}｜'+('合成資料示範' if r.get('mode')=='demo' else '歷史真實快照（非即時）' if r.get('mode')=='snapshot' else '盤後個股報告'),f'行情日期：{t.get("date") or "無資料"}；檢查時間：{fresh.get("checked_at","無資料")}', '【股價與技術面】',line('收盤價','close',t),line('單日漲跌','daily_pct',t,'%'),line('成交量（股）','volume',t), 'MA5 / MA20 / MA60：'+' / '.join(fmt(t.get(k)) for k in ('ma5','ma20','ma60')),line('相對20日均量','volume_ratio',t,'倍'),line('前20日收盤高點','high20',t),'【基本面】',line('月營收（來源原始金額）','revenue',f),line('營收年增','revenue_yoy',f,'%'),'毛利率 / 營業利益率 / 淨利率：'+' / '.join(fmt(f.get(k),'%') for k in ('gross_margin','operating_margin','net_margin')),'【籌碼面】',f'籌碼評分：{fmt(r.get("score"))} / 100；評分覆蓋率：{fmt(r.get("score_coverage"),"%")}（規則評分，非上漲機率）']
     for k,label in [('foreign','外資'),('trust','投信'),('dealer','自營商')]:
         a=c.get('institution',{}).get(k,{})
         lines.append(label+' 淨買賣超（股）：當日 '+fmt(a.get('net1'))+'；5／10／20／60日 '+' / '.join(fmt(a.get('net'+str(n))) for n in (5,10,20,60))+'；連續 '+fmt(a.get('streak'))+' 日（負為賣超）')
@@ -208,6 +208,7 @@ def deliver_postmarket(symbols,source,rows=None):
 def premarket_data(mode='live'):
     import premarket as p
     now=now_tw()
+    if mode=='snapshot': raise ValueError('個股快照不含盤前市場，請切換 demo 或 live')
     if mode=='demo':
         d={k:{'value':v,'pct':pct,'date':'合成示範'} for k,v,pct in [('nasdaq',18000,.85),('dow',40000,.42),('sox',5000,1.32),('tsm',150,1.56),('vix',17.8,-2)]}
         d['night']={'contract':'示範','value':22000,'points':148,'pct':.68,'date':'合成示範'}; d['breadth']={'up':820,'down':340,'flat':120,'covered':1280,'total':1400,'oldest':'合成示範','latest':'合成示範'}; return d,{},now

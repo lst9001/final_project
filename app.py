@@ -148,7 +148,7 @@ def check_pdf(path):
 def retrieve(path,q):
     check_pdf(path); return pd.DataFrame(a.pdf_search(path,q))
 def simulate(mode,code,fast,slow,fee,tax,slip):
-    s=symbols(code)[0]; _,p,_=a.analyze(s,a.Source(mode)); m,e=a.backtest(p,int(fast),int(slow),fee/100,tax/100,slip/100)
+    s=symbols(code)[0]; data,_=a.Source(mode).price_only(s); p=a.prices(data['price']); m,e=a.backtest(p,int(fast),int(slow),fee/100,tax/100,slip/100)
     with plt.style.context('dark_background'):
         fig,ax=plt.subplots(figsize=(10,4)); fig.patch.set_facecolor('#172338'); ax.set_facecolor('#101827'); ax.plot(e.index,e.values,label='Strategy equity',color='#2dd4bf',linewidth=2); ax.grid(alpha=.2); ax.legend(); ax.set_title(mode.upper()+' | '+s); fig.tight_layout()
     return table(m,{'total_return_pct':'總報酬率 %','mdd_pct':'最大回撤 %','sharpe':'夏普比率','win_rate_pct':'勝率 %','orders':'買賣操作次數','benchmark_pct':'買入持有 %（未扣費）'}),fig
@@ -209,11 +209,46 @@ def quick_document(mode,code,path,q,tables_enabled=False,ocr=False):
     df=pd.DataFrame([[x.get(k) for k in ('id','page','kind','text','similarity','lexical','semantic','file','source_url')] for x in rows],columns=RAG_HEADERS)
     return status,info['preview'],df
 
+def capture_ui(code,broker):
+    from speed import save_snapshot
+    s=symbols(code)[0]
+    path,stamp=save_snapshot(s,a.Source('live',broker))
+    return '已保存 '+s+'｜'+stamp+'（可能重用有效 API 快取）',path
+
+def staged_overview(mode,code,broker):
+    import time
+    start=time.perf_counter()
+    s=symbols(code)[0]; src=a.Source(mode,broker)
+    try:
+        data,errors=src.price_only(s)
+        class Partial:
+            def __init__(self): self.mode=mode; self.captured_at=src.captured_at
+            def fetch(self,symbol): return {'price':data['price']},{}
+        r,p,_=a.analyze(s,Partial())
+        yield (f'{mode.upper()}｜{s}｜行情完成 {time.perf_counter()-start:.2f} 秒；其餘資料查詢中',cards(r),price_plot(r,p),None,None,None,None,None,'',{'階段':'行情完成；其餘欄位尚未查詢'})
+        r,p,t=a.analyze(s,src)
+        base=overview(mode,code,broker,_prepared=(r,p,t))
+        meta=base[11]; meta['API 各項耗時']=src.timings
+        yield (base[0]+f'｜總耗時 {time.perf_counter()-start:.2f} 秒',cards(r)+freshness_html(r),price_plot(r,p),chip_plot(r,t),*base[6:10],render_news(base[10]),meta)
+    except Exception as e:
+        yield (f'分析未完成：{type(e).__name__}；請檢查行情或快照',gr.skip(),gr.skip(),gr.skip(),gr.skip(),gr.skip(),gr.skip(),gr.skip(),gr.skip(),{'錯誤':type(e).__name__})
+
+def extract_ui(mode,code,path,tables_enabled,ocr):
+    from rag import extract_metrics
+    from documents import official_document
+    auto=mode=='官方公司資料（非完整財報）'
+    if auto: path,_=official_document(symbols(code)[0])
+    try:
+        check_pdf(path)
+        return pd.DataFrame(extract_metrics(path,ocr,tables_enabled),columns=['項目','候選數值','PDF 頁碼','原文','注意事項'])
+    finally:
+        if auto: Path(path).unlink(missing_ok=True)
+
 def build():
-    with gr.Blocks(title='Stock Watch Agent v2.7.1 Demo',analytics_enabled=False) as app:
-        gr.Markdown('# STOCK WATCH  /  AI 股票研究與監控助手\n**v2.7.1 · 快速 Demo · 規則分析與原文檢索**  |  研究工具，不提供真實下單。',elem_id='hero')
+    with gr.Blocks(title='Stock Watch Agent v2.7.2 Demo',analytics_enabled=False) as app:
+        gr.Markdown('# STOCK WATCH  /  AI 股票研究與監控助手\n**v2.7.2 · 快速 Demo · 規則分析與原文檢索**  |  研究工具，不提供真實下單。',elem_id='hero')
         with gr.Row():
-            mode=gr.Radio(['demo','live'],value='demo',label='資料模式（demo 為合成資料）'); code=gr.Textbox(value='2330,2317',label='觀察清單（逗號分隔；單股分析使用第一檔）'); broker=gr.Checkbox(label='啟用付費券商分點',value=False)
+            mode=gr.Radio(['demo','snapshot','live'],value='demo',label='資料模式（demo 合成；snapshot 歷史真實快照；live 外部查詢）'); code=gr.Textbox(value='2330,2317',label='觀察清單（逗號分隔；單股分析使用第一檔）'); broker=gr.Checkbox(label='啟用付費券商分點',value=False)
         with gr.Tab('01 綜合儀表板'):
             go=gr.Button('取得四面向分析',variant='primary'); status=gr.Textbox(label='來源與資料日期',interactive=False)
             k=gr.HTML(label='重點摘要')
@@ -221,7 +256,8 @@ def build():
             chips=gr.Plot(label='法人資金與股權分布')
             with gr.Row(): f=gr.Dataframe(label='基本面',interactive=False); t=gr.Dataframe(label='技術面',interactive=False)
             i=gr.Dataframe(label='法人流向（來源原始數量單位）',interactive=False); c=gr.Dataframe(label='籌碼細項',interactive=False); n=gr.HTML(label='近期新聞與來源（未讀全文）'); raw=gr.JSON(label='警示、評分與完整數據')
-            go.click(guard(visual_overview),[mode,code,broker],[status,k,fig,chips,f,t,i,c,n,raw])
+            go.click(staged_overview,[mode,code,broker],[status,k,fig,chips,f,t,i,c,n,raw])
+            capture=gr.Button('預先建立第一檔股票真實快照（live API）'); capstatus=gr.Textbox(label='快照時間'); capfile=gr.File(label='下載快照 JSON'); capture.click(guard(capture_ui),[code,broker],[capstatus,capfile])
         with gr.Tab('02 快速研究'):
             gr.Markdown('以規則式分析整理股票數據與新聞標題，不呼叫 LLM。')
             quick=gr.Button('產生快速研究報告',variant='primary')
@@ -237,14 +273,16 @@ def build():
                 ocr=gr.Checkbox(label='選用 OCR（較慢，需語言包）',value=False)
             pq=gr.Textbox(label='問題或關鍵字',value='營收與毛利率')
             with gr.Row():
-                for term in ['營收','毛利率','每股盈餘 EPS','營運展望']:
-                    gr.Button(term).click(lambda t=term:t,[],pq,queue=False)
+                term_buttons=[(term,gr.Button(term)) for term in ['營收','毛利率','每股盈餘 EPS','營運展望']]
             pb=gr.Button('快速檢索原文與頁碼',variant='primary')
             status_r=gr.Textbox(label='PDF 解析狀態與耗時',lines=5,interactive=False)
             preview_r=gr.Textbox(label='原文預覽（前3頁）',lines=8,interactive=False)
             po=gr.Dataframe(headers=RAG_HEADERS,interactive=False,label='中文檢索證據')
             pb.click(guard(quick_document),[dm,code,pdf,pq,tables_opt,ocr],[status_r,preview_r,po])
-            gr.Markdown('官方模式為公司資料，非完整財報。原文數字、期間及單位須核對 PDF；不提供模型生成答案。')
+            for term,button in term_buttons:
+                button.click(lambda t=term:t,[],pq,queue=False).then(guard(quick_document),[dm,code,pdf,pq,tables_opt,ocr],[status_r,preview_r,po])
+            ex=gr.Button('一鍵擷取四項財報重點'); exout=gr.Dataframe(headers=['項目','候選數值','PDF 頁碼','原文','注意事項'],interactive=False); ex.click(guard(extract_ui),[dm,code,pdf,tables_opt,ocr],exout)
+            gr.Markdown('官方模式為公司資料，非完整財報。候選數字不是已驗證財務指標，期間與單位須核對。')
         with gr.Tab('04 策略回測'):
             with gr.Row(): fast=gr.Number(value=5,label='短均線'); slow=gr.Number(value=20,label='長均線')
             with gr.Row(): fee=gr.Number(value=.1425,label='手續費 %'); tax=gr.Number(value=.3,label='賣出稅 %'); slip=gr.Number(value=.1,label='滑價 %')
