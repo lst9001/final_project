@@ -65,3 +65,7 @@ Colab Secret 名稱沿用 Groq，開啟存取權。AI 區塊設 RUN_AI=True，�
 
 ## v2.6.1 財報修正
 03 財報 RAG：選擇來源、上傳文字 PDF（或官方公司資料）、輸入原始語言關鍵字，可直接按「AI 財報分析（Groq）」取得答案及證據，不必切換分頁。檢索仍為字元 TF-IDF，非語意向量搜尋；無證據時不呼叫模型。AI 單次請求失敗時保留原文。02 工具階段仍最多五輪，相同工具參數重用結果，達上限後額外一次無工具摘要。官方公司資料仍非完整財報；不保證自動取得最新法說會。真實 Groq 與 PDF 內容須實測。
+
+## v2.7 Hybrid RAG
+03 財報分頁支援中英文金融詞彙擴展、字元 TF-IDF、選用本地 BAAI/bge-m3 多語言模型（首次需下載，CPU 較慢）、PDF 頁數/字元/表格/OCR 診斷、前3頁預覽、中文證據表格。文件及向量索引僅保留在程序記憶體（各最多4份），不寫入 GitHub 快取。語意失敗退回文字搜尋並提示。表格使用 PyMuPDF find_tables，掃描 OCR 選用，需 Tesseract eng+chi_tra；不保證表格結構與數字正確。Groq 仍單次生成，原文證據保留。02 文件工具也使用詞彙擴展，但預設不載入語意模型。官方公司資料仍非正式最新財報。模型、OCR、外部 API 需實際驗證，離線測試不下載模型。
+Colab 選用安裝：`%pip install sentence-transformers`；OCR：`!apt-get -qq install tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-tra`，必要時設定 TESSDATA_PREFIX 為語言資料目錄。

@@ -31,12 +31,12 @@ def query_document(mode,code,path,q):
         if auto: Path(path).unlink(missing_ok=True)
 
 
-def answer_document(mode,code,path,q,client=None):
+def answer_document(mode,code,path,q,client=None,evidence=None):
     """Deterministic retrieval then one bounded LLM request; preserve evidence on failure."""
     import os, json
-    evidence=query_document(mode,code,path,q)
+    if evidence is None: evidence=query_document(mode,code,path,q)
     if not evidence:
-        return '未找到相關原文，請換用文件原始語言的關鍵字或確認文件內容。', evidence
+        return '未找到足夠相關原文；請確認文件內容、啟用語意檢索或 OCR。', evidence
     # Character TF-IDF is lexical; low scores do not prove absence.
     payload=[{k:x.get(k) for k in ('id','page','text','file','source_url')} for x in evidence]
     try:
@@ -56,3 +56,19 @@ def answer_document(mode,code,path,q,client=None):
         return answer or '模型未返回文字；請查看原文證據。', evidence
     except Exception:
         return 'AI 摘要暫時無法完成（請檢查 Groq 金鑰、額度或網路）；已保留原文證據。', evidence
+
+
+def hybrid_document(mode,code,path,q,semantic=False,ocr=False):
+    from rag import search
+    auto=mode=='官方公司資料（非完整財報）'
+    url=None
+    if auto: path,url=official_document(code)
+    elif not path: raise ValueError('請先上傳 PDF')
+    try:
+        rows,info=search(path,q,semantic=semantic,ocr=ocr)
+        if url:
+            info['source_url']=url
+            for row in rows: row['source_url']=url
+        return rows,info
+    finally:
+        if auto: Path(path).unlink(missing_ok=True)

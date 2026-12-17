@@ -138,18 +138,10 @@ def news(symbol,mode='demo'):
     return v26.cached(('news',symbol),300,lambda:fetch_news(symbol))
 
 def pdf_search(path,question,k=4):
-    import fitz
-    from sklearn.feature_extraction.text import TfidfVectorizer
-    if not question.strip(): raise ValueError('請輸入問題')
-    chunks=[]
-    with fitz.open(path) as doc:
-        for i,page in enumerate(doc):
-            text=page.get_text()
-            for start in range(0,len(text),650):
-                part=text[max(0,start-100):start+650].strip()
-                if part: chunks.append({'id':f'P{i+1}-{start}','page':i+1,'text':part,'file':Path(path).name})
-    if not chunks: raise ValueError('沒有可擷取文字，掃描 PDF 需 OCR')
-    v=TfidfVectorizer(analyzer='char',ngram_range=(1,3)); m=v.fit_transform([c['text'] for c in chunks]); scores=(m@v.transform([question]).T).toarray().ravel(); return [dict(chunks[i],similarity=float(scores[i])) for i in np.argsort(scores)[::-1][:k] if scores[i]>0]
+    from rag import search
+    rows,info=search(path,question,k=k)
+    if not info['chars'] and not rows: raise ValueError('沒有可擷取文字，掃描 PDF 需 OCR')
+    return rows
 
 def backtest(p,fast=5,slow=20,fee=.001425,tax=.003,slippage=.001):
     if not 1<=fast<slow or len(p)<slow+3 or min(fee,tax,slippage)<0 or max(fee,tax,slippage)>=.1: raise ValueError('回測參數不合法')
