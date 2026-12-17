@@ -2,7 +2,7 @@
 
 智慧金融資訊整合 × 個股風險監控 × 自動化通知
 
-[**開啟正式 Colab（Quick Start）**](https://colab.research.google.com/github/lst9001/final_project/blob/57e5893ab4707f1249e2a6d08acafce07784c016/Stock_Watch_Quick_Start.ipynb) · [完整整合版（備用）](https://colab.research.google.com/github/lst9001/final_project/blob/86ab4b5c85add02edf66a7b7af67daa9fc5b6f6b/Stock_Watch_Integrated.ipynb) · [自動化測試](https://github.com/lst9001/final_project/actions)
+[**開啟正式 Colab（Quick Start）**](https://colab.research.google.com/github/lst9001/final_project/blob/main/Stock_Watch_Quick_Start.ipynb) · [完整整合版（備用）](https://colab.research.google.com/github/lst9001/final_project/blob/main/Stock_Watch_Integrated.ipynb) · [自動化測試](https://github.com/lst9001/final_project/actions)
 
 本專案協助股票研究者整合分散的金融資訊、辨識異常訊號、比較歷史交易策略及接收每日通知。以 ChatGPT 輔助開發，Python 負責確定性計算；目前展示版不執行即時 LLM 推論或大型語意模型。僅供研究，無股價預測、券商串接或真實下單。
 
@@ -13,7 +13,7 @@
 3. 預設 demo 為合成資料，不需金鑰；live 使用外部資料。錄影可先建立 2330 真實快照，再切換 snapshot。快照只在同一執行環境可用，不是即時行情。
 4. 05 Telegram 監聽、盤前預覽、OCR 選用，預設不啟用；完整版 pytest 可在 03 勾選執行。
 
-Quick Start 固定核心 commit `86ab4b5c85add02edf66a7b7af67daa9fc5b6f6b`（v2.7.5），展示版固定 commit `57e5893ab4707f1249e2a6d08acafce07784c016`；套件沿用 requirements.txt，並非完整鎖定依賴。Gradio 顯示核心版本 v2.7.5 屬正常。完整整合版保留作備援；主要提交請使用 Quick Start。
+Quick Start 固定核心 commit `0e8df7089e911fb24d5f4b86e9737b191b06e0da`（v2.7.6 精簡核心）；套件沿用 requirements.txt，並非完整鎖定依賴。完整整合版保留作備援；主要提交請使用 Quick Start。
 
 ## 七大功能
 
@@ -38,7 +38,7 @@ Quick Start 固定核心 commit `86ab4b5c85add02edf66a7b7af67daa9fc5b6f6b`（v2.
 | TELEGRAM_CHAT_ID | 私人聊天室識別值 |
 | GRADIO_PASSWORD | 選用自訂網頁密碼（僅 Colab） |
 
-Groq 不需設定；舊 LLM 核心保留供研究及回歸測試。勿提交秘密值、私人資料或帶有登入資訊的 Notebook 執行輸出。
+Groq 不需設定；已移除停用的 LLM、語意向量模型、舊版回呼及相關依賴。歷史實作可從舊 commit 查閱。勿提交秘密值、私人資料或帶有登入資訊的 Notebook 執行輸出。
 
 第06頁必須 live、先掃描、勾選確認才可真正發送；demo/snapshot 禁止推播。手動強制重送略過本次去重，不修改原紀錄。Telegram 連線測試只讀取 Bot 與聊天室，不保證發送權限。05A 選用雙向監聽；不要同時啟動多份 polling。支援 /stock、/chip、/news、/premarket、/report 等查詢，/ai 停用。
 
@@ -73,7 +73,7 @@ python -m pytest -q
 python app.py
 ```
 
-盤前獨立部署可使用 `pip install -r requirements-premarket.txt`；僅預覽：`python premarket.py`（外部資料）。舊語意檢索研究若需恢復，另行安裝 sentence-transformers>=3.0；正式展示不使用此模型。
+盤前獨立部署可使用 `pip install -r requirements-premarket.txt`；僅預覽：`python premarket.py`（外部資料）。正式版不含大型語意模型。
 
 v2.7.6 [離線 CI](https://github.com/lst9001/final_project/actions/runs/50076116242) 已通過，包括 pytest。離線測試、合成資料及 Mock 不能證明所有真實 API、Colab、排程與通知皆成功。最新清理後的結果請查看 Actions。
 
@@ -87,4 +87,4 @@ v2.7.6 [離線 CI](https://github.com/lst9001/final_project/actions/runs/5007611
 
 ## 版本與開發紀錄
 
-歷史版本與舊操作文件保留於 [Git 歷史](https://github.com/lst9001/final_project/tree/57e5893ab4707f1249e2a6d08acafce07784c016)；本分支僅保留正式使用與備援檔案。原本的 v2.7.6 固定版 Colab 連結不變。
+歷史版本與舊操作文件保留於 [Git 歷史](https://github.com/lst9001/final_project/tree/57e5893ab4707f1249e2a6d08acafce07784c016)；本分支僅保留正式使用與備援檔案。原本固定版 Colab 連結仍可開啟歷史核心；如需使用精簡後程式，請使用首頁最新版連結。

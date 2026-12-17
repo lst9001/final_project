@@ -11,7 +11,7 @@ def test_quick_start_structure():
         assert c['outputs']==[] and c['execution_count'] is None
         ast.parse(''.join(c['source']))
     source='\n'.join(''.join(c['source']) for c in cells)
-    assert '86ab4b5c85add02edf66a7b7af67daa9fc5b6f6b' in source
+    assert '0e8df7089e911fb24d5f4b86e9737b191b06e0da' in source
     assert 'app.launch(share=True)' in source
     assert 'RUN_FULL_TESTS = False' in source
     assert 'ENABLE_BOT = False' in source
