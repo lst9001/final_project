@@ -24,19 +24,6 @@ def test_cache(pdf):
     rag.search(pdf,'毛利率')
     assert rag._parse.cache_info().hits>before
 
-def test_semantic_mock(pdf):
-    class Encoder:
-        def encode(self,texts,**kw):
-            return np.array([[1.,0.] if 'Gross' in x or '毛利' in x else [0.,1.] for x in texts])
-    rows,info=rag.search(pdf,'毛利率',semantic=True,embedder=Encoder())
-    assert rows[0]['page']==1 and rows[0]['semantic']==1 and 'Hybrid' in info['method']
-
-def test_semantic_failure(pdf):
-    class Broken:
-        def encode(self,*a,**kw): raise RuntimeError()
-    rows,info=rag.search(pdf,'毛利率',semantic=True,embedder=Broken())
-    assert rows and '回退' in ' '.join(info['warnings'])
-
 def test_blank_pdf(tmp_path):
     p=tmp_path/'empty.pdf'
     with fitz.open() as d:
@@ -50,6 +37,6 @@ def test_bad_pdf(tmp_path):
 
 def test_ui_headers(pdf,monkeypatch):
     import app
-    monkeypatch.setattr('documents.hybrid_document',lambda *a: ([],dict(filename='a.pdf',pages=1,chars=0,tables=0,ocr_pages=0,method='TF-IDF',expanded_query='Revenue',warnings=[],preview='')))
-    status,preview,df,answer=app.hybrid_ui('自行上傳','2330',str(pdf),'Revenue',generate=False)
+    monkeypatch.setattr('documents.search_document',lambda *a: ([],dict(filename='a.pdf',pages=1,chars=0,tables=0,ocr_pages=0,method='TF-IDF',expanded_query='Revenue',warnings=[],preview='')))
+    status,preview,df=app.quick_document('自行上傳','2330',str(pdf),'Revenue')
     assert list(df.columns)==app.RAG_HEADERS and df.empty and '未找到' in status

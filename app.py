@@ -7,7 +7,6 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import agent as a
 from news_tools import render_news
-from documents import query_document
 
 CSS="""
 #pdf_raw_text textarea {font-family:ui-monospace,Consolas,monospace !important;white-space:pre !important;overflow-x:auto !important;line-height:1.6 !important;font-size:13px !important;}
@@ -139,16 +138,9 @@ def overview(mode,code,broker,_prepared=None):
     except Exception: ns=[{'error':'新聞來源無法取得'}]
     return (f"{mode.upper()}｜{s}｜{tech['date']}｜{r['source']}",show(tech['close']),show(tech['daily_pct'])+' %',show(r['score'])+' / 100',str(len(r['alerts'])),fig,table(f,{'revenue':'月營收','revenue_yoy':'營收年增率 %','gross_margin':'毛利率 %','operating_margin':'營業利益率 %','net_margin':'稅後淨利率 %','revenue_date':'營收日期','financial_date':'財報日期'}),table(tech,{'ma5':'五日線','ma20':'月線','ma60':'季線','volume_ratio':'量比','high20':'前20日收盤高點'}),inst,table(c,{'foreign_pct':'外資持股 %','holders_pct':'股權分布 %','large_delta_pp':'大戶變化（百分點）','margin_balance':'融資餘額','short_margin_balance':'融券餘額','short_margin_ratio':'券資比 %','margin_5d_pct':'五日融資變化 %','sbl_balance':'借券賣出餘額','divergence':'籌碼背離','broker_top5':'分點買超前五','broker_bottom5':'分點賣超前五','broker_top5_share':'分點集中度 %'}),ns,{'警示':r['alerts'],'評分覆蓋率 %':r['score_coverage'],'評分細項':r['score_factors'],'缺失資料':r['errors'],'完整數據':r})
 
-def research(mode,codes,broker,question,pdf):
-    if not question.strip(): raise ValueError('問題空白')
-    if pdf: check_pdf(pdf)
-    r=a.ai_agent(question[:4000],a.Source(mode,broker),symbols(codes),pdf)
-    return ('【'+mode.upper()+'】\n'+(r['answer'] or '模型未返回文字'),r['trace'])
 def check_pdf(path):
     if not path: raise ValueError('請先上傳文字型 PDF')
     if not path or Path(path).suffix.lower()!='.pdf' or Path(path).stat().st_size>15*1024*1024: raise ValueError('僅接受 15MB 以下 PDF')
-def retrieve(path,q):
-    check_pdf(path); return pd.DataFrame(a.pdf_search(path,q))
 def simulate(mode,code,fast,slow,fee,tax,slip):
     s=symbols(code)[0]; data,_=a.Source(mode).price_only(s); p=a.prices(data['price']); m,e=a.backtest(p,int(fast),int(slow),fee/100,tax/100,slip/100)
     with plt.style.context('dark_background'):
@@ -216,26 +208,7 @@ def notify(mode,codes,broker,confirm,force=False,saved=None,detailed=False):
     result=deliver_postmarket(symbols(codes),a.Source(mode,broker),rows=saved['rows'],prepared=saved['prepared'],force=force,strict=False)
     return output(f"成功 {result['sent']} 項；重複略過 {result['skipped']} 項；失敗 {result['failed']} 項｜{result['note']}｜重用巡檢結果",result['details'])
 
-def financial_answer(mode,code,path,q):
-    from documents import answer_document
-    if mode=='自行上傳': check_pdf(path)
-    answer,evidence=answer_document(mode,symbols(code)[0],path,q)
-    return answer,pd.DataFrame(evidence)
-
-RAG_HEADERS=['證據 ID','PDF 頁碼','類型','原文','混合分數','文字分數','語意分數','文件','來源連結']
-
-def hybrid_ui(mode,code,path,q,semantic=False,ocr=False,generate=True):
-    from documents import hybrid_document,answer_document
-    if mode=='自行上傳': check_pdf(path)
-    symbol=symbols(code)[0]
-    rows,info=hybrid_document(mode,symbol,path,q,semantic,ocr)
-    status=f"文件：{info['filename']}｜{info['pages']}頁｜{info['chars']}字元｜表格 {info['tables']} 個｜OCR {info['ocr_pages']} 頁"
-    status+='\n檢索：'+info['method']+'\n擴展查詢：'+info['expanded_query']+'\n證據：'+str(len(rows))
-    if info.get('warnings'): status+='\n'+'；'.join(info['warnings'][:12])
-    if not rows: status+='\n未找到足夠相關原文。'
-    df=pd.DataFrame([[x.get(k) for k in ('id','page','kind','text','similarity','lexical','semantic','file','source_url')] for x in rows],columns=RAG_HEADERS)
-    answer=answer_document(mode,symbol,path,q,evidence=rows)[0] if generate else '尚未執行 AI 分析。'
-    return status,info['preview'],df,answer
+RAG_HEADERS=['證據 ID','PDF 頁碼','類型','原文','文字分數','文件','來源連結']
 
 def quick_research(mode,code,broker):
     from v26 import format_report
@@ -251,14 +224,14 @@ def quick_research(mode,code,broker):
 
 def quick_document(mode,code,path,q,tables_enabled=False,ocr=False):
     import time
-    from documents import hybrid_document
+    from documents import search_document
     if mode=='自行上傳': check_pdf(path)
     start=time.perf_counter()
-    rows,info=hybrid_document(mode,symbols(code)[0],path,q,False,ocr,tables_enabled)
+    rows,info=search_document(mode,symbols(code)[0],path,q,ocr,tables_enabled)
     status=f"文件：{info['filename']}｜{info['pages']}頁｜{info['chars']}字元｜表格 {info['tables']} 個｜OCR {info['ocr_pages']} 頁\n檢索耗時：{time.perf_counter()-start:.2f} 秒（含解析／下載）\n{info['method']}｜證據 {len(rows)} 筆\n擴展：{info['expanded_query']}"
     if info.get('warnings'): status+='\n'+'；'.join(info['warnings'][:12])
     if not rows: status+='\n未找到足夠相關原文。'
-    df=pd.DataFrame([[x.get(k) for k in ('id','page','kind','text','similarity','lexical','semantic','file','source_url')] for x in rows],columns=RAG_HEADERS)
+    df=pd.DataFrame([[x.get(k) for k in ('id','page','kind','text','lexical','file','source_url')] for x in rows],columns=RAG_HEADERS)
     return status,info['preview'],df
 
 def readable_document(mode,code,path,q,tables_enabled=False,ocr=False):

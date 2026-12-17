@@ -25,49 +25,11 @@ def test_next_open():
 
 def test_rag(tmp_path):
     import fitz
-    p=tmp_path/'a.pdf'; d=fitz.open(); d.new_page().insert_text((50,50),'Gross margin outlook is 55 percent.'); d.new_page().insert_text((50,50),'Unrelated equipment'); d.save(p); d.close(); assert pdf_search(p,'Gross margin outlook')[0]['page']==1
+    p=tmp_path/'a.pdf'; d=fitz.open(); d.new_page().insert_text((50,50),'Gross margin outlook is 55 percent.'); d.new_page().insert_text((50,50),'Unrelated equipment'); d.save(p); d.close(); assert __import__('rag').search(p,'Gross margin outlook')[0][0]['page']==1
 
-def test_notify_demo(): assert not telegram('test')['sent']
 def test_news_demo(): assert all(x['url'] is None for x in news('2330'))
 def test_dashboard():
     import matplotlib.pyplot as plt
     r,p,t=analyze('2330',Source()); f=dashboard(r,p,t); assert len(f.axes)==3; plt.close(f)
 
 
-def test_groq_tool_loop(monkeypatch):
-    from types import SimpleNamespace as N
-    monkeypatch.delenv('GROQ_MODEL',raising=False)
-    calls=[]
-    def create(**kwargs):
-        calls.append(dict(kwargs, messages=list(kwargs['messages'])))
-        m=N(content=None,tool_calls=[N(id='call1',function=N(name='stock',arguments='{"symbol":"2330"}'))]) if len(calls)==1 else N(content='模擬回答',tool_calls=None)
-        return N(choices=[N(message=m)])
-    result=ai_agent('分析2330',Source(),['2330'],client=N(chat=N(completions=N(create=create))))
-    assert result['answer']=='模擬回答' and result['trace'][0]['tool']=='stock'
-    assert calls[0]['model']=='openai/gpt-oss-120b' and calls[1]['messages'][-1]['tool_call_id']=='call1'
-
-def test_groq_client_configuration(monkeypatch):
-    import sys
-    from types import SimpleNamespace as N
-    seen={}
-    def factory(**kw):
-        seen.update(kw)
-        return N(chat=N(completions=N(create=lambda **kwargs:N(choices=[N(message=N(content='mock',tool_calls=None))]))))
-    monkeypatch.setitem(sys.modules,'openai',N(OpenAI=factory))
-    monkeypatch.setenv('GROQ_API_KEY','fake-test-key')
-    ai_agent('test',Source(),['2330'])
-    assert seen['base_url']=='https://api.groq.com/openai/v1' and seen['api_key']=='fake-test-key'
-
-
-def test_tool_limit_final_synthesis():
-    from types import SimpleNamespace as N
-    calls=[]
-    def create(**kwargs):
-        calls.append(kwargs)
-        if len(calls)<=5:
-            msg=N(content=None,tool_calls=[N(id='call'+str(len(calls)),function=N(name='document',arguments='{"question":"Revenue"}'))])
-        else:
-            msg=N(content='現有證據不足',tool_calls=None)
-        return N(choices=[N(message=msg)])
-    result=ai_agent('question',Source(),['2330'],client=N(chat=N(completions=N(create=create))))
-    assert len(calls)==6 and 'tools' not in calls[-1] and result['answer']=='現有證據不足'

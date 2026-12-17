@@ -20,18 +20,14 @@ def test_scan_ui():
     d,p,r=app.scan_ui('demo','2330,2317',False); assert len(d)==len(r)==2; app.Path(p).unlink()
 
 def test_notify_safe(monkeypatch):
-    monkeypatch.setattr(agent,'telegram',lambda *x: pytest.fail('unexpected send'))
+    monkeypatch.setattr(agent.v26,'telegram_send',lambda *x: pytest.fail('unexpected send'))
     assert '未發送' in app.notify('demo','2330',False,True)
     assert '未發送' in app.notify('live','2330',False,False)
-
-def test_research_mock(monkeypatch):
-    monkeypatch.setattr(agent,'ai_agent',lambda *x: {'answer':'測試','trace':[{'tool':'stock'}]})
-    answer,trace=app.research('demo','2330',False,'分析',None); assert 'DEMO' in answer and trace[0]['tool']=='stock'
 
 def test_pdf_ui(tmp_path):
     import fitz
     p=tmp_path/'sample.pdf'; d=fitz.open(); d.new_page().insert_text((50,50),'Gross margin outlook 55 percent'); d.save(p); d.close()
-    assert app.retrieve(str(p),'Gross margin').iloc[0]['page']==1
+    assert app.quick_document('自行上傳','2330',str(p),'Gross margin')[2].iloc[0]['PDF 頁碼']==1
 
 def test_visual_dashboard():
     r=app.visual_overview('demo','2330',False)
@@ -58,34 +54,8 @@ def test_tab_order_v26():
     assert labels == ["01 綜合儀表板","02 快速研究","03 財報原文檢索","04 策略回測","05 盤前市場","06 盤後巡檢與通知","07 排程與限制"]
 
 
-def test_financial_answer_single_call(monkeypatch):
-    import documents
-    from types import SimpleNamespace as N
-    evidence=[{'id':'P1-0','page':1,'text':'Gross margin outlook 55 percent','file':'demo.pdf'}]
-    monkeypatch.setattr(documents,'query_document',lambda *args:evidence)
-    calls=[]
-    def create(**kwargs):
-        calls.append(kwargs)
-        return N(choices=[N(message=N(content='55% [P1-0，PDF 第1頁]'))])
-    answer,rows=documents.answer_document('自行上傳','2330','demo.pdf','Gross margin',client=N(chat=N(completions=N(create=create))))
-    assert len(calls)==1 and 'tools' not in calls[0] and rows==evidence and '55%' in answer
-
-def test_financial_answer_empty(monkeypatch):
-    import documents
-    monkeypatch.setattr(documents,'query_document',lambda *args:[])
-    answer,rows=documents.answer_document('自行上傳','2330','demo.pdf','unknown',client=object())
-    assert not rows and '未找到' in answer
-
-def test_financial_answer_failure_keeps_evidence(monkeypatch):
-    import documents
-    evidence=[{'page':1,'text':'Revenue'}]
-    monkeypatch.setattr(documents,'query_document',lambda *args:evidence)
-    answer,rows=documents.answer_document('自行上傳','2330','demo.pdf','Revenue',client=object())
-    assert rows==evidence and '已保留' in answer
-
-
 def test_quick_research_no_llm(monkeypatch):
-    monkeypatch.setattr(agent,'ai_agent',lambda *a:pytest.fail('unexpected LLM'))
+    assert not hasattr(agent,'ai_agent')
     answer,trace=app.quick_research('demo','2330',False)
     assert '2330' in answer and '未呼叫 LLM' in trace[0]['方法']
 
@@ -94,6 +64,6 @@ def test_quick_document_no_model(tmp_path,monkeypatch):
     p=tmp_path/'sample.pdf'
     with fitz.open() as d:
         d.new_page().insert_text((50,50),'Gross margin outlook 55 percent'); d.save(p)
-    monkeypatch.setattr(rag,'_model',lambda:pytest.fail('unexpected model'))
+    assert not hasattr(rag,'_model')
     status,preview,df=app.quick_document('自行上傳','2330',str(p),'毛利率')
     assert '耗時' in status and not df.empty

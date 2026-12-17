@@ -21,6 +21,6 @@ def test_news_filter():
 def test_bot(tmp_path):
     b=Bot('demo',tmp_path/'watch.json'); assert '/stock' in b.handle('/start'); assert '2344' in b.handle('/add 2344'); assert '2344' not in b.handle('/remove 2344'); assert '收盤' in b.handle('/stock 2330')
 def test_missing_pdf():
-    from documents import query_document
-    with pytest.raises(ValueError,match='上傳'): query_document('自行上傳','2330',None,'毛利率')
+    from documents import search_document
+    with pytest.raises(ValueError,match='上傳'): search_document('自行上傳','2330',None,'毛利率')
 def test_freshness_ui(): assert '資料時效檢查' in app.visual_overview('demo','2330',False)[1]

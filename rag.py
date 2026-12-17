@@ -1,12 +1,10 @@
-"""Local multilingual hybrid retrieval. No PDF text is sent to an embedding API."""
-import hashlib
+"""Local bilingual lexical retrieval; no model downloads or external inference."""
 import re
 import threading
 from functools import lru_cache
 from pathlib import Path
 import numpy as np
 
-MODEL = 'BAAI/bge-m3'
 TERMS = [
     ('毛利率','gross margin','gross profit margin'),
     ('毛利','gross profit'),
@@ -86,17 +84,6 @@ def inspect_pdf(path,ocr=False):
     with _LOCK: _,info=_parse(raw,bool(ocr))
     return dict(info,filename=Path(path).name)
 
-@lru_cache(maxsize=1)
-def _model():
-    from sentence_transformers import SentenceTransformer
-    # No remote code execution; model weights are downloaded locally on first use.
-    return SentenceTransformer(MODEL,device='cpu',trust_remote_code=False)
-
-@lru_cache(maxsize=4)
-def _vectors(raw,ocr,tables_enabled=False):
-    chunks,_=_parse(raw,ocr,tables_enabled)
-    return np.asarray(_model().encode([x['text'] for x in chunks],batch_size=8,normalize_embeddings=True,show_progress_bar=False))
-
 @lru_cache(maxsize=4)
 def _lexical_index(raw,ocr,tables_enabled):
     from sklearn.feature_extraction.text import TfidfVectorizer
@@ -104,7 +91,7 @@ def _lexical_index(raw,ocr,tables_enabled):
     v=TfidfVectorizer(analyzer='char',ngram_range=(2,4))
     return v,v.fit_transform([x['text'] for x in chunks])
 
-def search(path,question,k=4,semantic=False,ocr=False,embedder=None,tables_enabled=False):
+def search(path,question,k=4,ocr=False,tables_enabled=False):
     from sklearn.feature_extraction.text import TfidfVectorizer
     q=expand_query(question)
     raw=read_pdf(path)
@@ -120,31 +107,16 @@ def search(path,question,k=4,semantic=False,ocr=False,embedder=None,tables_enabl
             lexical=(m@v.transform([q]).T).toarray().ravel()
         except ValueError:
             lexical=np.zeros(len(chunks))
-        sem=None
-        if semantic:
-            try:
-                if embedder is None:
-                    vec=_vectors(raw,bool(ocr),bool(tables_enabled))
-                    query=np.asarray(_model().encode([question],normalize_embeddings=True,show_progress_bar=False))[0]
-                else:
-                    vec=np.asarray(embedder.encode([x['text'] for x in chunks],normalize_embeddings=True))
-                    query=np.asarray(embedder.encode([question],normalize_embeddings=True))[0]
-                sem=np.clip(vec@query,0,1)
-                if not np.isfinite(sem).all(): raise ValueError('invalid embedding')
-                info['method']='Hybrid：中英關鍵字＋TF-IDF＋BGE-M3'
-            except Exception:
-                sem=None
-                info['warnings']=info['warnings']+['語意模型未能載入或執行，已回退 TF-IDF']
-        score=lexical if sem is None else .55*lexical+.45*sem
-        valid=(lexical>=.035) if sem is None else ((lexical>=.035)|(sem>=.55))
+        score=lexical
+        valid=lexical>=.035
         metric=metric_for(question)
-        if metric and not semantic:
+        if metric:
             hits=metric_evidence(chunks,metric)
-            return [dict(c,file=Path(path).name,similarity=None,lexical=None,semantic=None) for c in hits[:max(1,min(int(k),8))]],info
+            return [dict(c,file=Path(path).name,similarity=None,lexical=None) for c in hits[:max(1,min(int(k),8))]],info
         out=[]
         for i in np.argsort(score)[::-1]:
             if not valid[i]: continue
-            c=dict(chunks[i],file=Path(path).name,similarity=float(score[i]),lexical=float(lexical[i]),semantic=None if sem is None else float(sem[i]))
+            c=dict(chunks[i],file=Path(path).name,similarity=float(score[i]),lexical=float(lexical[i]))
             if any(c['text']==x['text'] for x in out): continue
             out.append(c)
             if len(out)>=max(1,min(int(k),8)): break
@@ -152,7 +124,6 @@ def search(path,question,k=4,semantic=False,ocr=False,embedder=None,tables_enabl
 
 def clear_cache():
     with _LOCK:
-        _vectors.cache_clear()
         _parse.cache_clear()
         _lexical_index.cache_clear()
 

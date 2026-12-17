@@ -9,9 +9,6 @@ import agent, app, bot, premarket, v26
 def isolated(tmp_path,monkeypatch):
     monkeypatch.setenv('STOCKWATCH_STATE_DIR',str(tmp_path))
     monkeypatch.setattr(v26,'CACHE',v26.OrderedDict())
-    monkeypatch.setattr(v26,'AI_COUNT',0)
-    monkeypatch.setattr(v26,'AI_WINDOW',0)
-    monkeypatch.setattr(v26,'AI_BLOCKED_UNTIL',0)
 
 def sample():
     return pd.DataFrame({'資料日期':['20261211']*17,'證券代號':['2330']*17,'持股分級':list(range(1,18)),'占集保庫存數比例%':[2]*14+[72,0,100]})
@@ -49,23 +46,6 @@ def test_cache_reuses_and_limits():
     assert v26.cached('same',30,f)==v26.cached('same',30,f)==1
     assert v26.cached('same',0,f)==2
 
-def test_ai_summary_and_limit(monkeypatch):
-    r,_,_=agent.analyze('2330',agent.Source()); seen=[]
-    def create(**kw):
-        seen.append(kw); return N(choices=[N(message=N(content='測試摘要'))])
-    cli=N(chat=N(completions=N(create=create)))
-    for _ in range(4): assert v26.auto_analysis(r,[],cli)=='測試摘要'
-    assert '額度' in v26.auto_analysis(r,[],cli) and len(seen)==4
-    assert seen[0]['max_completion_tokens']==650 and 'openai/gpt-oss-' in seen[0]['model']
-
-def test_ai_fallback(monkeypatch):
-    monkeypatch.delenv('GROQ_API_KEY',raising=False)
-    assert '缺少' in v26.auto_analysis({},[])
-    class Limit(Exception): status_code=429
-    def create(**kw): raise Limit()
-    cli=N(chat=N(completions=N(create=create)))
-    assert '未取得' in v26.auto_analysis({},[],cli) and '額度' in v26.auto_analysis({},[],cli)
-
 def test_dedupe_success_and_retry():
     seen=[]
     assert v26.send_once('x',lambda:seen.append(1)); assert not v26.send_once('x',lambda:seen.append(2)); assert seen==[1]
@@ -77,7 +57,7 @@ def test_chart_and_delivery(monkeypatch):
     src=agent.Source(); r,p,t=agent.analyze('2330',src); assert v26.chart_png(r,p,t).startswith(b'\x89PNG')
     assert not v26.deliver_postmarket(['2330'],src)['sent']
     r['mode']='live'; src.mode='live'; monkeypatch.setattr(agent,'analyze',lambda *a:(r,p,t)); monkeypatch.setattr(agent,'news',lambda *a:[])
-    monkeypatch.setattr(v26,'auto_analysis',lambda *a:'測試摘要'); sent=[]; monkeypatch.setattr(v26,'telegram_send',lambda **kw:sent.append(kw))
+    sent=[]; monkeypatch.setattr(v26,'telegram_send',lambda **kw:sent.append(kw))
     first=v26.deliver_postmarket(['2330'],src,[r]); second=v26.deliver_postmarket(['2330'],src,[r]); assert first['sent']>=3 and second['sent']==0
     assert any(x.get('photo',b'').startswith(b'\x89PNG') for x in sent)
 
@@ -89,6 +69,6 @@ def test_premarket_ui_bot_and_time(monkeypatch,tmp_path):
 
 
 def test_demo_bot_no_llm(monkeypatch,tmp_path):
-    monkeypatch.setattr(agent,'ai_agent',lambda *a:pytest.fail('unexpected LLM'))
+    assert not hasattr(agent,'ai_agent')
     b=bot.Bot('demo',tmp_path/'watch.json')
     assert '不使用 LLM' in b.handle('/ai 2330')
