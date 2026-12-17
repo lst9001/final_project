@@ -53,7 +53,7 @@ Groq 不需設定；已移除停用的 LLM、語意向量模型、舊版回呼�
 
 | 檔案 | 責任 |
 |---|---|
-| Stock_Watch_Quick_Start.ipynb | 正式啟動入口及 Demo 指南 |
+| Stock_Watch_Quick_Start.ipynb | 正式啟動入口及操作說明 |
 | Stock_Watch_Integrated.ipynb | 完整內嵌備援版 |
 | agent.py / app.py | 核心分析、Gradio 介面 |
 | speed.py / freshness.py | 快取、平行查詢、快照、時效檢查 |
@@ -75,7 +75,7 @@ python app.py
 
 盤前獨立部署可使用 `pip install -r requirements-premarket.txt`；僅預覽：`python premarket.py`（外部資料）。正式版不含大型語意模型。
 
-v2.7.6 [離線 CI](https://github.com/lst9001/final_project/actions/runs/50076116242) 已通過，包括 pytest。離線測試、合成資料及 Mock 不能證明所有真實 API、Colab、排程與通知皆成功。最新清理後的結果請查看 Actions。
+v2.7.6 [離線 CI](https://github.com/lst9001/final_project/actions/runs/50076116242) 已通過，包括 pytest。離線測試、合成資料及 Mock 不能證明所有真實 API、Colab、排程與通知皆成功。精簡核心 [離線 CI](https://github.com/lst9001/final_project/actions/runs/50113150378) 亦已通過；最新結果請查看 Actions。
 
 ## 使用限制
 
