@@ -152,15 +152,35 @@ def chart_png(r,p,tables):
     else: b.text(.5,.5,'Institutional data unavailable',color='#e2e8f0',ha='center',transform=b.transAxes)
     fig.autofmt_xdate(); fig.tight_layout(); buf=io.BytesIO(); fig.savefig(buf,format='png',dpi=120,facecolor=fig.get_facecolor()); return buf.getvalue()
 
-def telegram_send(text=None,photo=None,caption=''):
+def telegram_request(method, data=None, photo=None):
     token=os.getenv('TELEGRAM_BOT_TOKEN'); chat=os.getenv('TELEGRAM_CHAT_ID')
-    if not token or not chat: raise RuntimeError('Telegram Secrets 未設定')
-    method='sendPhoto' if photo is not None else 'sendMessage'; url='https://api.telegram.org/bot'+token+'/'+method
+    if not token or not chat: raise RuntimeError('缺少 TELEGRAM_BOT_TOKEN 或 TELEGRAM_CHAT_ID')
+    url='https://api.telegram.org/bot'+token+'/'+method
     try:
-        if photo is not None: r=requests.post(url,data={'chat_id':chat,'caption':caption[:500]},files={'photo':('chart.png',photo,'image/png')},timeout=25)
-        else: r=requests.post(url,json={'chat_id':chat,'text':text,'link_preview_options':{'is_disabled':True}},timeout=20)
-        if not r.ok or not r.json().get('ok'): raise RuntimeError('Telegram API 未確認送達')
-    except Exception: raise RuntimeError('Telegram 發送失敗（未記錄為已送達）') from None
+        if photo is not None: r=requests.post(url,data=data,files={'photo':('chart.png',photo,'image/png')},timeout=(5,20))
+        else: r=requests.post(url,json=data or {},timeout=(5,15))
+    except requests.Timeout: raise RuntimeError('Telegram 連線或讀取逾時；送達狀態未知') from None
+    except requests.RequestException: raise RuntimeError('Telegram 網路連線失敗') from None
+    try: body=r.json()
+    except ValueError: raise RuntimeError(f'Telegram HTTP {r.status_code}：非 JSON 回應') from None
+    if not r.ok or not body.get('ok'):
+        code=body.get('error_code',r.status_code)
+        desc=str(body.get('description','API 拒絕請求')).replace(token,'[已遮蔽]').replace(chat,'[已遮蔽]')
+        wait=body.get('parameters',{}).get('retry_after')
+        raise RuntimeError(f'Telegram HTTP {r.status_code} / API {code}：{desc[:300]}'+(f'；建議等待 {wait} 秒' if isinstance(wait,int) else ''))
+    return body.get('result')
+
+def telegram_send(text=None,photo=None,caption=''):
+    chat=os.getenv('TELEGRAM_CHAT_ID')
+    if photo is not None: return telegram_request('sendPhoto',{'chat_id':chat,'caption':caption[:500]},photo)
+    return telegram_request('sendMessage',{'chat_id':chat,'text':text,'link_preview_options':{'is_disabled':True}})
+
+def telegram_check():
+    try:
+        telegram_request('getMe')
+        telegram_request('getChat',{'chat_id':os.getenv('TELEGRAM_CHAT_ID')})
+        return '連線成功：Bot Token 與目標聊天室可讀取。未發送訊息；實際發送權限仍須驗證。'
+    except RuntimeError as e: return '連線失敗：'+str(e)
 
 def send_once(key,fn):
     # Durable per-delivery receipt; never save tokens, chat IDs or reports.
@@ -171,39 +191,63 @@ def send_once(key,fn):
         if digest in saved: return False
         fn(); saved[digest]=today; write_json(path,saved); return True
 
-def send_text_once(key,text):
-    # 1700 Unicode codepoints is safely below Telegram's UTF-16 length limit.
+def text_parts(text):
     chunks=[]; current=''
     for line in text.splitlines():
         if len(current)+len(line)+1>1700 and current: chunks.append(current); current=''
         while len(line)>1700: chunks.append(line[:1700]); line=line[1700:]
         current+= ('\n' if current else '')+line
     if current: chunks.append(current)
-    return sum(send_once(key+'|'+str(i),lambda part=part:telegram_send(text=part)) for i,part in enumerate(chunks))
+    return chunks
 
-def deliver_postmarket(symbols,source,rows=None):
+def send_text_once(key,text):
+    return sum(send_once(key+'|'+str(i),lambda part=part:telegram_send(text=part)) for i,part in enumerate(text_parts(text)))
+
+def deliver_postmarket(symbols,source,rows=None,prepared=None,force=False,strict=True):
     import agent
-    if source.mode!='live': return {'sent':0,'note':'demo 禁止真實推播'}
-    rows=rows if rows is not None else agent.scan(symbols,source); sent=0; failures=[]
+    if source.mode!='live': return {'sent':0,'skipped':0,'failed':0,'details':[],'note':'非 live 禁止真實推播'}
+    rows=rows if rows is not None else agent.scan(symbols,source)
+    details=[]
+    def record(s,label,status,reason=''):
+        details.append({'股票':s,'項目':label,'狀態':status,'說明':reason})
+    def send(s,label,key,fn):
+        try:
+            if force:
+                fn(); ok=True
+            else: ok=send_once(key,fn)
+            record(s,label,'成功' if ok else '重複略過','Telegram API 已確認' if ok else '已有送達紀錄')
+        except Exception as e:
+            # Only our sanitized Telegram errors may be shown verbatim.
+            msg=str(e) if isinstance(e,RuntimeError) and str(e).startswith(('Telegram','缺少 TELEGRAM')) else type(e).__name__
+            record(s,label,'失敗',msg)
     for r in rows:
         s=r['symbol']; key='after|'+str(now_tw().date())+'|'+s+'|'+json.dumps(sorted(r.get('alerts',[])),ensure_ascii=False)
-        try:
-            sent+=send_text_once(key+'|data',format_report(r))
-            def news_ai():
+        for i,part in enumerate(text_parts(format_report(r))):
+            send(s,f'文字報告 {i+1}',key+'|data|'+str(i),lambda part=part:telegram_send(text=part))
+        def news_message():
+            if prepared is not None: ns=prepared.get(s,{}).get('news',[])
+            else:
                 try: ns=agent.news(s,'live')[:3]
                 except Exception: ns=[]
-                body='📰 '+s+'｜近期新聞標題（未讀全文）\n'+('\n'.join(f'{n.get("id","")} {str(n.get("title",""))[:160]} | {n.get("date","")}' for n in ns) or '未取得符合條件新聞')+'\n規則式報告：請參考前一則數據與警示；新聞僅供查閱。'
-                # Keep links intact and below Telegram message limit.
-                links='\n'.join(str(n['id'])+' '+str(n['url']) for n in ns if n.get('url') and len(str(n['url']))<=450)
-                telegram_send(text=(body[:1600]+('\n新聞來源：\n'+links if links else ''))[:3600])
-            if send_once(key+'|research',news_ai): sent+=1
-            if r.get('technical',{}).get('close') is not None:
-                def picture():
-                    rr,p,t=agent.analyze(s,source); telegram_send(photo=chart_png(rr,p,t),caption=f'{s} 股價均線及法人趨勢｜資料日期 {rr["technical"]["date"]}；法人日期見圖')
-                if send_once(key+'|chart',picture): sent+=1
-        except Exception: failures.append(s)
-    if failures: raise RuntimeError('部分股票報告未完成：'+', '.join(failures)+'；重試會略過已送達項目')
-    return {'sent':sent,'note':'已發送新項目；重複項目略過'}
+            body='📰 '+s+'｜近期新聞標題（未讀全文）\n'+('\n'.join(f'{n.get("id","")} {str(n.get("title",""))[:160]} | {n.get("date","")}' for n in ns) or '未取得符合條件新聞')+'\n規則式報告：請參考數據與警示。'
+            links='\n'.join(str(n.get('id',''))+' '+str(n['url']) for n in ns if n.get('url') and len(str(n['url']))<=450)
+            telegram_send(text=(body[:1600]+('\n新聞來源：\n'+links if links else ''))[:3600])
+        send(s,'新聞文字',key+'|research',news_message)
+        if r.get('technical',{}).get('close') is not None:
+            def picture():
+                if prepared is not None:
+                    photo=prepared.get(s,{}).get('photo')
+                    if not photo: raise ValueError('無預先產生圖表')
+                else:
+                    rr,p,t=agent.analyze(s,source); photo=chart_png(rr,p,t)
+                telegram_send(photo=photo,caption=f'{s} 股價均線及法人趨勢｜資料日期 {r["technical"]["date"]}；法人日期見圖')
+            send(s,'股價均線＋法人趨勢圖片',key+'|chart',picture)
+        else: record(s,'股價均線＋法人趨勢圖片','無資料','核心行情不足')
+    result={'sent':sum(x['狀態']=='成功' for x in details),'skipped':sum(x['狀態']=='重複略過' for x in details),'failed':sum(x['狀態']=='失敗' for x in details),'details':details}
+    result['note']='強制重送（不修改去重紀錄）' if force else '正常去重'
+    if strict and result['failed']: raise RuntimeError('部分通知失敗：'+json.dumps([x for x in details if x['狀態']=='失敗'],ensure_ascii=False))
+    return result
+
 
 def premarket_data(mode='live'):
     import premarket as p

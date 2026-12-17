@@ -153,16 +153,34 @@ def simulate(mode,code,fast,slow,fee,tax,slip):
         fig,ax=plt.subplots(figsize=(10,4)); fig.patch.set_facecolor('#172338'); ax.set_facecolor('#101827'); ax.plot(e.index,e.values,label='Strategy equity',color='#2dd4bf',linewidth=2); ax.grid(alpha=.2); ax.legend(); ax.set_title(mode.upper()+' | '+s); fig.tight_layout()
     return table(m,{'total_return_pct':'總報酬率 %','mdd_pct':'最大回撤 %','sharpe':'夏普比率','win_rate_pct':'勝率 %','orders':'買賣操作次數','benchmark_pct':'買入持有 %（未扣費）'}),fig
 
-def scan_ui(mode,codes,broker):
-    rows=a.scan(symbols(codes),a.Source(mode,broker)); df=pd.DataFrame([{'股票':r['symbol'],'模式':mode,'資料日期':r.get('technical',{}).get('date'),'籌碼分數':r.get('score'),'警示':'；'.join(r['alerts']),'缺失資料':'；'.join(a.v26.LABELS.get(k,k) for k in r['errors'])} for r in rows]);
+def scan_ui(mode,codes,broker,include_prepared=False):
+    src=a.Source(mode,broker); rows=[]; prepared={}
+    for s in symbols(codes):
+        try:
+            r,p,t=a.analyze(s,src)
+            if r.get('score') is not None: r['score']=round(r['score'],2)
+            rows.append(r)
+            if include_prepared and mode=='live':
+                try: ns=a.news(s,mode)[:3]
+                except Exception: ns=[]
+                try: photo=a.v26.chart_png(r,p,t)
+                except Exception: photo=None
+                prepared[s]={'news':ns,'photo':photo}
+        except Exception as e: rows.append({'symbol':s,'mode':mode,'errors':{'fatal':type(e).__name__},'alerts':[]})
+    df=pd.DataFrame([{'股票':r['symbol'],'模式':mode,'資料日期':r.get('technical',{}).get('date'),'籌碼分數':show(r.get('score')),'警示':'；'.join(r['alerts']),'缺失資料':'；'.join(a.v26.LABELS.get(k,k) for k in r['errors'])} for r in rows])
     with tempfile.NamedTemporaryFile(mode='w',suffix='.json',prefix='stock_report_',delete=False,encoding='utf8') as f: json.dump(rows,f,ensure_ascii=False,indent=2,default=str); path=f.name
+    if include_prepared: return df,path,rows,{'mode':mode,'codes':symbols(codes),'broker':broker,'rows':rows,'prepared':prepared}
     return df,path,rows
 
-def notify(mode,codes,broker,confirm):
-    if mode!='live' or not confirm: return '未發送：須使用 live 並勾選確認。'
+def notify(mode,codes,broker,confirm,force=False,saved=None,detailed=False):
+    def output(msg,details=None):
+        return (msg,pd.DataFrame(details or [],columns=['股票','項目','狀態','說明'])) if detailed else msg
+    if mode!='live' or not confirm: return output('未發送：須使用 live 並勾選確認。')
+    if not saved or saved.get('mode')!=mode or saved.get('codes')!=symbols(codes) or saved.get('broker')!=broker:
+        return output('未發送：請先掃描目前觀察清單；設定變更後須重新掃描。')
     from v26 import deliver_postmarket
-    result=deliver_postmarket(symbols(codes),a.Source(mode,broker))
-    return f"已發送 {result['sent']} 項；重複通知略過"
+    result=deliver_postmarket(symbols(codes),a.Source(mode,broker),rows=saved['rows'],prepared=saved['prepared'],force=force,strict=False)
+    return output(f"成功 {result['sent']} 項；重複略過 {result['skipped']} 項；失敗 {result['failed']} 項｜{result['note']}｜重用巡檢結果",result['details'])
 
 def financial_answer(mode,code,path,q):
     from documents import answer_document
@@ -245,8 +263,8 @@ def extract_ui(mode,code,path,tables_enabled,ocr):
         if auto: Path(path).unlink(missing_ok=True)
 
 def build():
-    with gr.Blocks(title='Stock Watch Agent v2.7.2 Demo',analytics_enabled=False) as app:
-        gr.Markdown('# STOCK WATCH  /  AI 股票研究與監控助手\n**v2.7.2 · 快速 Demo · 規則分析與原文檢索**  |  研究工具，不提供真實下單。',elem_id='hero')
+    with gr.Blocks(title='Stock Watch Agent v2.7.3 Demo',analytics_enabled=False) as app:
+        gr.Markdown('# STOCK WATCH  /  AI 股票研究與監控助手\n**v2.7.3 · 快速 Demo · 規則分析與原文檢索**  |  研究工具，不提供真實下單。',elem_id='hero')
         with gr.Row():
             mode=gr.Radio(['demo','snapshot','live'],value='demo',label='資料模式（demo 合成；snapshot 歷史真實快照；live 外部查詢）'); code=gr.Textbox(value='2330,2317',label='觀察清單（逗號分隔；單股分析使用第一檔）'); broker=gr.Checkbox(label='啟用付費券商分點',value=False)
         with gr.Tab('01 綜合儀表板'):
@@ -293,7 +311,19 @@ def build():
             pm=gr.Button('取得盤前市場快照',variant='primary'); ph=gr.Markdown(); pp=gr.Plot(); pt=gr.Dataframe(interactive=False); pr=gr.Textbox(label='盤前完整報告',lines=16,interactive=False)
             pm.click(guard(premarket_ui),[mode],[ph,pp,pt,pr])
         with gr.Tab('06 盤後巡檢與通知'):
-            sb=gr.Button('掃描觀察清單'); st=gr.Dataframe(interactive=False); sf=gr.File(label='下載 JSON 報告'); sr=gr.JSON(label='完整巡檢結果'); sb.click(guard(scan_ui),[mode,code,broker],[st,sf,sr]); confirm=gr.Checkbox(label='確認向已設定的 Telegram 聊天室實際發送'); nb=gr.Button('發送 Telegram'); no=gr.Textbox(interactive=False,label='通知狀態'); nb.click(guard(notify),[mode,code,broker,confirm],no)
+            gr.Markdown('先掃描再發送；重用本次巡檢資料及預先產生的圖表，不再次查詢金融 API。')
+            saved_scan=gr.State(None)
+            sb=gr.Button('掃描觀察清單'); st=gr.Dataframe(interactive=False); sf=gr.File(label='下載 JSON 報告'); sr=gr.JSON(label='完整巡檢結果')
+            sb.click(guard(lambda *args:scan_ui(*args,include_prepared=True)),[mode,code,broker],[st,sf,sr,saved_scan])
+            force=gr.Checkbox(label='強制重新發送（Demo 測試，略過此次去重）',value=False)
+            confirm=gr.Checkbox(label='確認向已設定的 Telegram 聊天室實際發送')
+            with gr.Row():
+                check=gr.Button('測試 Telegram 連線')
+                nb=gr.Button('發送 Telegram',variant='primary')
+            no=gr.Textbox(interactive=False,label='通知狀態',lines=3)
+            nd=gr.Dataframe(headers=['股票','項目','狀態','說明'],interactive=False,label='個別文字與圖片發送狀態')
+            check.click(a.v26.telegram_check,[],no)
+            nb.click(guard(lambda *args:notify(*args,detailed=True)),[mode,code,broker,confirm,force,saved_scan],[no,nd])
         with gr.Tab('07 排程與限制'):
             gr.Markdown('GitHub Actions 排程保留於完整 ZIP 的 `.github/workflows/monitor.yml`；台灣時間平日 15:30。需自行部署與驗證，Colab 關閉即停止網頁。美股僅日線與新聞；分點需權限；新聞僅標題；籌碼權重未校準。')
     return app
