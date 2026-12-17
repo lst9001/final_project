@@ -1,3 +1,15 @@
+# Stock Watch Agent v2.7.6｜Colab 專案展示版
+
+[**開啟 Quick Start Colab**](https://colab.research.google.com/github/lst9001/final_project/blob/main/Stock_Watch_Quick_Start.ipynb) · [完整整合版](https://colab.research.google.com/github/lst9001/final_project/blob/86ab4b5c85add02edf66a7b7af67daa9fc5b6f6b/Stock_Watch_Integrated.ipynb)
+
+新版僅改良 Notebook 包裝，不修改金融分析核心、七分頁或 GitHub Actions 排程。Quick Start 固定核心 commit `86ab4b5c85add02edf66a7b7af67daa9fc5b6f6b`（v2.7.5），原整合版保持原樣。核心 [離線 CI](https://github.com/lst9001/final_project/actions/runs/50074060941) 已通過；新版 Notebook 在 Colab 的實際啟動仍待驗證。
+
+操作順序：01 初始化 → 02 Secrets → 03 健康檢查（完整 pytest 選用）→ 04 啟動 Gradio。05 Telegram、盤前預覽及 OCR 預設停用。程式碼採 Colab form metadata 收合，必要時可展開。預設 demo 合成資料；錄影前可建立 snapshot 真實資料快照。分享網址及密碼不可公開。詳細 Demo 流程在 Notebook。套件版本沿用 requirements.txt，並非完整鎖定依賴環境。
+
+---
+
+## 歷史版本紀錄（以下舊操作方式以新版說明為準）
+
 # Stock Watch Agent v2.7.5
 
 ## v2.7.5 多策略回測
