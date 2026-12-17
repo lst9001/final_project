@@ -6,3 +6,5 @@ report.json
 watchlist.json
 *.pem
 .ipynb_checkpoints/
+bot_watchlist.json
+.stockwatch_state/

@@ -1,3 +1,7 @@
+# Stock Watch Agent v2.6
+
+**最新版：** 請先閱讀 [v2.6 部署與操作](RELEASE_v26.md)，或直接開啟 [整合版 Colab](https://colab.research.google.com/github/lst9001/final_project/blob/main/Stock_Watch_Integrated.ipynb)。以下為原有功能的補充說明，與新版有衝突時以新版為準。
+
 # Stock Watch Agent v2｜操作說明
 
 ## Colab（推薦）

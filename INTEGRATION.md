@@ -1,3 +1,7 @@
+# 整合版 v2.6
+
+請參考 [RELEASE_v26.md](RELEASE_v26.md)。每日盤前及盤後工作流程維持 08:50／15:30（台灣時間）。Gradio 與 Telegram 互動由 Colab 執行；GitHub Actions 負責獨立排程。
+
 # 整合部署
 
 Colab 上傳 Stock_Watch_Integrated.ipynb，依序執行前四節；第五節啟動 Gradio，第六節啟動 Telegram 雙向回覆，第七節盤前預覽。盤前尚未加入 Gradio 分頁或 Telegram 查詢指令。

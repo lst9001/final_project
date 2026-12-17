@@ -69,6 +69,7 @@ def breadth_parse(rows,now,universe):
     return {'up':up,'down':down,'flat':len(v)-up-down,'covered':len(v),'total':len(universe),'date':str(now.date()),'oldest':str(min(x[0] for x in seen.values())),'latest':str(max(x[0] for x in seen.values()))}
 
 def breadth(now):
+    if not time(8,30)<=now.time()<time(9): raise ValueError('非盤前試撮時段，無當日有效快照')
     info=fm('data',{'dataset':'TaiwanStockInfo'})
     # Four-digit non-zero-leading listed/OTC codes; approximate ordinary-stock universe.
     universe={str(r.get('stock_id')) for r in info if r.get('type') in ('twse','tpex') and re.fullmatch('[1-9][0-9]{3}',str(r.get('stock_id','')))}
@@ -131,5 +132,7 @@ def main():
     if not xc.get_calendar('XTAI').is_session(pd.Timestamp(now.date())): print('非台股交易日，略過'); return
     if a.send and not time(8,30)<=now.time()<time(9): print('不在盤前時段，略過發送'); return
     data,errors=collect(now); text=report(data,errors,datetime.now(TZ)); print(text)
-    if a.send and datetime.now(TZ).time()<time(9): send(text)
+    if a.send and datetime.now(TZ).time()<time(9):
+        from v26 import send_once
+        print('發送完成' if send_once('premarket|'+str(now.date()),lambda:send(text)) else '今日盤前通知已送達，略過')
 if __name__=='__main__': main()

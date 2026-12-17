@@ -5,17 +5,18 @@ import json
 import requests
 import agent as a
 from news_tools import NAMES
-HELP='/stock 2344 綜合分析\n/price 2344 股價\n/chip 2344 籌碼\n/news 2344 新聞\n/compare 2344 2408 比較\n/watchlist 觀察清單\n/add 2344 新增\n/remove 2344 移除\n/report 盤後摘要\n/alerts 異常\n/ai 問題\n/status 狀態'
+from v26 import format_report, premarket_text
+HELP='/stock 2344 綜合分析\n/price 2344 股價\n/chip 2344 籌碼\n/news 2344 新聞\n/compare 2344 2408 比較\n/watchlist 觀察清單\n/add 2344 新增\n/remove 2344 移除\n/report 盤後摘要\n/alerts 異常\n/ai 問題\n/status 狀態\n/premarket 盤前市場報告'
 class Bot:
     def __init__(self,mode='live',path='bot_watchlist.json'):
         self.mode=mode; self.path=Path(path); self.watch=['2330','2317']; self.last=None; self.stop=threading.Event(); self.thread=None
         if self.path.exists(): self.watch=json.loads(self.path.read_text())
     def report(self,r):
-        t=r.get('technical',{}); c=r.get('chip',{}); f=r.get('fundamental',{}); inst=c.get('institution',{}); freshness=r.get('freshness',{}).get('items',{})
-        return f"{r['symbol']} | {self.mode}\n收盤 {t.get('close')}；漲跌 {t.get('daily_pct')}%\n營收年增 {f.get('revenue_yoy')}%；毛利率 {f.get('gross_margin')}%\n籌碼 {r.get('score')}；外資近5日 {inst.get('foreign',{}).get('net5')}；融資變化 {c.get('margin_5d_pct')}%\n警示：{r.get('alerts')}\n資料日期/狀態："+'；'.join(f"{k} {v['date']} {v['status']}" for k,v in freshness.items())+f"\n缺項：{list(r.get('errors',{}))}"
+        return format_report(r)
     def handle(self,text):
         text=text.strip()[:1500]; parts=text.split(); cmd=parts[0].split('@')[0] if parts else ''; args=parts[1:]; src=a.Source(self.mode)
-        if cmd in ('/start','/help'): return 'Stock Watch Agent v2.5\n'+HELP
+        if cmd in ('/start','/help'): return 'Stock Watch Agent v2.6\n'+HELP
+        if cmd=='/premarket': return premarket_text(self.mode)
         if cmd=='/status': return '監聽中；模式 '+self.mode+'；日線非即時'
         if cmd=='/watchlist': return ', '.join(self.watch)
         if cmd in ('/add','/remove'):

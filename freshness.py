@@ -5,8 +5,12 @@ import pandas as pd
 def now_tw(): return datetime.now(ZoneInfo('Asia/Taipei'))
 def expected_day(now):
     d=now.date() if now.hour>=18 else now.date()-timedelta(days=1)
-    while d.weekday()>=5: d-=timedelta(days=1)
-    return d
+    try:
+        import exchange_calendars as xc
+        return xc.get_calendar('XTAI').date_to_session(pd.Timestamp(d),direction='previous').date()
+    except Exception:
+        while d.weekday()>=5: d-=timedelta(days=1)
+        return d
 
 def audit(data,errors,mode,symbol,now=None):
     now=now or now_tw(); today=now.date(); expected=expected_day(now)
@@ -32,6 +36,7 @@ def audit(data,errors,mode,symbol,now=None):
             elif k=='financial': status='季度日期合理（未核對公告）' if lag<=150 else '可能過期'
             elif not symbol[0].isdigit(): status='美股日線，需核對交易所時區與收盤' if lag<=4 else '可能過期'
             else:
-                target=str(expected); status='日期達估計交易日（未核對休市）' if latest>=expected else '可能過期／休市或未公布'
-        rows[k]={'date':str(latest) if latest else None,'age_days':lag,'expected':target,'status':status,'note':errors.get(k,'')}
-    return {'checked_at':now.isoformat(),'items':rows,'notice':'平日18:00為保守估計，未核對交易所假日、停牌或官方公告，不代表即時行情。'}
+                target_day=expected_day(now.replace(hour=18)) if k=='price' and (now.hour,now.minute)>=(13,30) else expected
+                target=str(target_day); status='日期達估計交易日（未核對官方公布）' if latest>=target_day else '可能過期／休市或未公布'
+        rows[k]={'date':str(latest) if latest else None,'age_days':lag,'expected':target,'status':status,'note':errors.get(k,''),'source':(df.attrs.get('provider','FinMind' if symbol[0].isdigit() else 'Yahoo Finance') if latest and mode=='live' else '合成資料' if latest else '')}
+    return {'checked_at':now.isoformat(),'items':rows,'notice':'行情以13:30、其餘日頻以18:00為保守基準；採交易日曆（失敗則平日估計）。月營收、財報為資料期間；未核對個股停牌及官方公布，非即時行情。'}

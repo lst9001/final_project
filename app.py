@@ -98,8 +98,8 @@ def cards(r):
 
 def freshness_html(r):
     labels={'price':'行情','institution':'法人','foreign':'外資持股','holders':'集保','margin':'融資券','short':'借券','broker':'分點','revenue':'營收','financial':'財報'}
-    f=r['freshness']; rows=''.join('<tr><td>'+labels[k]+'</td><td>'+html.escape(str(v['date'] or '無資料'))+'</td><td>'+html.escape(v['status'])+'</td></tr>' for k,v in f['items'].items())
-    return '<div class="kpi-card"><strong>資料時效檢查</strong><p>'+html.escape(f['checked_at'])+'</p><table><tr><th>資料</th><th>最新日期</th><th>狀態</th></tr>'+rows+'</table><p>'+html.escape(f['notice'])+'</p></div>'
+    f=r['freshness']; rows=''.join('<tr><td>'+labels[k]+'</td><td>'+html.escape(str(v['date'] or '無資料'))+'</td><td>'+html.escape(v['status'])+'</td><td>'+html.escape(a.v26.reason(v.get('note',''))+' '+v.get('source',''))+'</td></tr>' for k,v in f['items'].items())
+    return '<div class="kpi-card"><strong>資料時效檢查</strong><p>'+html.escape(f['checked_at'])+'</p><table><tr><th>資料</th><th>最新日期</th><th>狀態</th><th>原因／來源</th></tr>'+rows+'</table><p>'+html.escape(f['notice'])+'</p></div>'
 
 def visual_overview(mode,code,broker):
     s=symbols(code)[0]; src=a.Source(mode,broker); r,p,t=a.analyze(s,src)
@@ -154,18 +154,19 @@ def simulate(mode,code,fast,slow,fee,tax,slip):
     return table(m,{'total_return_pct':'總報酬率 %','mdd_pct':'最大回撤 %','sharpe':'夏普比率','win_rate_pct':'勝率 %','orders':'買賣操作次數','benchmark_pct':'買入持有 %（未扣費）'}),fig
 
 def scan_ui(mode,codes,broker):
-    rows=a.scan(symbols(codes),a.Source(mode,broker)); df=pd.DataFrame([{'股票':r['symbol'],'模式':mode,'資料日期':r.get('technical',{}).get('date'),'籌碼分數':r.get('score'),'警示':'；'.join(r['alerts']),'缺失資料':'；'.join(r['errors'])} for r in rows]);
+    rows=a.scan(symbols(codes),a.Source(mode,broker)); df=pd.DataFrame([{'股票':r['symbol'],'模式':mode,'資料日期':r.get('technical',{}).get('date'),'籌碼分數':r.get('score'),'警示':'；'.join(r['alerts']),'缺失資料':'；'.join(a.v26.LABELS.get(k,k) for k in r['errors'])} for r in rows]);
     with tempfile.NamedTemporaryFile(mode='w',suffix='.json',prefix='stock_report_',delete=False,encoding='utf8') as f: json.dump(rows,f,ensure_ascii=False,indent=2,default=str); path=f.name
     return df,path,rows
 
 def notify(mode,codes,broker,confirm):
     if mode!='live' or not confirm: return '未發送：須使用 live 並勾選確認。'
-    rows=a.scan(symbols(codes),a.Source(mode,broker)); msg='盤後巡檢（各來源日期可能不同）\n'+'\n'.join(f"{r['symbol']} {r.get('technical',{}).get('date','無資料')} 分數:{r.get('score')} 警示:{r['alerts']} 缺項:{list(r['errors'])}" for r in rows)
-    return '已發送' if a.telegram(msg,mode)['sent'] else '未發送'
+    from v26 import deliver_postmarket
+    result=deliver_postmarket(symbols(codes),a.Source(mode,broker))
+    return f"已發送 {result['sent']} 項；重複通知略過"
 
 def build():
-    with gr.Blocks(title='Stock Watch Agent v2.5',analytics_enabled=False) as app:
-        gr.Markdown('# STOCK WATCH  /  AI 股票研究與監控助手\n**v2.5 · Groq · 四面向分析**  |  研究工具，不提供真實下單。',elem_id='hero')
+    with gr.Blocks(title='Stock Watch Agent v2.6',analytics_enabled=False) as app:
+        gr.Markdown('# STOCK WATCH  /  AI 股票研究與監控助手\n**v2.6 · Groq · 四面向分析**  |  研究工具，不提供真實下單。',elem_id='hero')
         with gr.Row():
             mode=gr.Radio(['demo','live'],value='demo',label='資料模式（demo 為合成資料）'); code=gr.Textbox(value='2330,2317',label='觀察清單（逗號分隔；單股分析使用第一檔）'); broker=gr.Checkbox(label='啟用付費券商分點',value=False)
         with gr.Tab('01 綜合儀表板'):
@@ -187,6 +188,11 @@ def build():
             bb=gr.Button('執行歷史回測'); bm=gr.Dataframe(interactive=False,label='績效'); bp=gr.Plot(label='資產曲線'); bb.click(guard(simulate),[mode,code,fast,slow,fee,tax,slip],[bm,bp])
         with gr.Tab('05 盤後巡檢與通知'):
             sb=gr.Button('掃描觀察清單'); st=gr.Dataframe(interactive=False); sf=gr.File(label='下載 JSON 報告'); sr=gr.JSON(label='完整巡檢結果'); sb.click(guard(scan_ui),[mode,code,broker],[st,sf,sr]); confirm=gr.Checkbox(label='確認向已設定的 Telegram 聊天室實際發送'); nb=gr.Button('發送 Telegram'); no=gr.Textbox(interactive=False,label='通知狀態'); nb.click(guard(notify),[mode,code,broker,confirm],no)
+        with gr.Tab('07 盤前市場'):
+            from v26 import premarket_ui
+            gr.Markdown('美股、VIX、試撮及夜盤；免費試撮權限不足時明確標示，不使用昨日替代。')
+            pm=gr.Button('取得盤前市場快照',variant='primary'); ph=gr.Markdown(); pp=gr.Plot(); pt=gr.Dataframe(interactive=False); pr=gr.Textbox(label='盤前完整報告',lines=16,interactive=False)
+            pm.click(guard(premarket_ui),[mode],[ph,pp,pt,pr])
         with gr.Tab('06 排程與限制'):
             gr.Markdown('GitHub Actions 排程保留於完整 ZIP 的 `.github/workflows/monitor.yml`；台灣時間平日 15:30。需自行部署與驗證，Colab 關閉即停止網頁。美股僅日線與新聞；分點需權限；新聞僅標題；籌碼權重未校準。')
     return app

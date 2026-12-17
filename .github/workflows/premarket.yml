@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: premarket-report
+  group: stockwatch-notifications
   cancel-in-progress: false
 jobs:
   report:
@@ -18,8 +18,21 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install -r requirements-premarket.txt
+      - name: Restore notification receipts and public TDCC history
+        uses: actions/cache/restore@v4
+        with:
+          path: .stockwatch_state
+          key: stockwatch-v26-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: stockwatch-v26-
+      - run: mkdir -p .stockwatch_state
       - run: python premarket.py --send
         env:
           FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      - name: Save successful receipts and public TDCC history
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .stockwatch_state
+          key: stockwatch-v26-${{ github.run_id }}-${{ github.run_attempt }}

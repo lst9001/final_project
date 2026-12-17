@@ -1,0 +1,22 @@
+# Stock Watch Agent v2.6｜部署與操作
+
+本版保留 v2.5 核心、盤前分析、深色 Gradio、財報檢索、策略回測、Telegram 雙向對話及原排程。只做研究與通知，不串接真實下單。
+
+## GitHub 自動通知
+1. Repository → Settings → Secrets and variables → Actions：保留 `FINMIND_TOKEN`、`TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID`，新增 `GROQ_API_KEY`（與 Colab 的 `Groq` 是同一把金鑰；不要公開）。缺少 Groq 金鑰或模型超額時仍會發送數據報告。
+2. Actions → Offline tests v2.6：這是無金鑰、無推播的測試工作流程。Actions → Stock scan → Run workflow 會真的發送盤後報告，原本清單仍是 2330、2317；可修改 `.github/workflows/monitor.yml` 的 `--symbols`。
+3. 保留台灣時間平日 08:50 盤前及 15:30 盤後。盤前僅在台股交易日 08:30 至 09:00 發送，逾時略過；GitHub 排程不能保證準時。盤後仍沿用週一至週五設定，遇休市／資料尚未公布應讀取資料日期與警示。
+4. 每檔股票會傳送中文數據報告（必要時分段）、新聞標題及 Groq 摘要、PNG 均線與法人趨勢圖。原有 report.json 保留。AI 只讀新聞標題，不能確認股價變動因果。
+5. GitHub Actions 快取 `.stockwatch_state` 保存已成功送達項目的雜湊與公共集保歷史，不存金鑰、聊天 ID 或完整私人報告。盤後以日期、股票、警示集合、報告區段為鍵；盤前以當日日期為鍵。相同鍵略過，失敗重試只補未成功區段。快取失效、程序在傳送與記錄間中斷、不同 Colab 執行環境可能重複，非 exactly-once 保證。若新增警示，視為新事件可再送。
+
+## Colab / Telegram
+開啟 `Stock_Watch_Integrated.ipynb`，依序執行安裝、建立程式、讀取 Secrets、離線測試、啟動介面。現有四組 Secrets 保留，Colab `Groq` 映射為 `GROQ_API_KEY`。
+- Gradio 新增第 07 分頁「盤前市場」：指標表、國際股市及夜盤柱狀圖、VIX 風險與綜合方向，demo 明確標示合成資料。
+- 啟動第 6 節 Telegram 監聽後，`/premarket` 可查詢市場快照；非試撮時段不查昨日資料替代，也無法回放雲端已發送的當日試撮快照。`/stock`、`/chip`、`/price`、`/report` 共用完整中文數據格式；`/ai` 保留自然語言工具呼叫。關閉 Colab 後互動回覆停止，GitHub 排程仍可獨立運作。勿同時啟動多份 polling。
+- 手動通知須在 live 模式且勾選確認；demo 不可推播。Colab 本地通知紀錄與 GitHub 雲端快取不共享。重開執行環境後可能遺失，勿同時用兩個平台手動發同一報告。
+
+## 資料與免費額度
+- 集保：FinMind 無有效資料時嘗試免費 TDCC 官方 CSV（https://data.gov.tw/dataset/11452；https://opendata.tdcc.com.tw/getOD.ashx?id=1-5），僅計 1–15 級，排除差異調整及合計。大額 >400 張，小額 ≤10 張，比例以集保庫存為分母。備援 CSV 通常只有最新一期；第一次沒有前週資料時不算變化／該項評分。後續以快取累積最多八期，不憑空生成歷史。原本 FinMind 分點仍為選用付費項目。
+- 來源日期分列，行情13:30、其他日頻18:00為保守門檻；交易日曆若無法使用會退回平日估計。集保週資料、營收月份及財報季度不是當日發布時間；資料日期合理不等於與官方即時核對。免費試撮仍可能無權限，未覆蓋股票不計入，覆蓋率不足60%不投票。VIX 只衡量風險，不參與方向投票。
+- 股票及新聞共用五分鐘程序快取；TDCC 15 分鐘、盤前預覽 20 秒；快取有容量限制。自動摘要預設 `openai/gpt-oss-20b`（環境變數 `GROQ_REPORT_MODEL` 可調），每次上限650 completion tokens，最多四次／10分鐘，429 暫停兩分鐘；互動工具呼叫沿用原本120B與最多五輪。此為應用程式自訂保護，不代表 Groq 官方實際免費配額。
+- 新增 11 組離線測試與原 40 組回歸測試。已驗證解析、Mock 推播與AI、圖表、UI回呼、盤前時段檢查。真實 TDCC、FinMind、Groq、Telegram 圖片傳送、Actions 快取及 Colab 公開網址須線上驗證；未假造成功結果。新聞仍僅標題、財報仍為文字 PDF、回測仍為固定均線策略、美股完整基本面與籌碼尚未支援。

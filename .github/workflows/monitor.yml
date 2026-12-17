@@ -3,6 +3,11 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '30 7 * * 1-5'
+permissions:
+  contents: read
+concurrency:
+  group: stockwatch-notifications
+  cancel-in-progress: false
 jobs:
   scan:
     runs-on: ubuntu-latest
@@ -14,13 +19,27 @@ jobs:
           python-version: '3.11'
       - run: pip install -r requirements.txt
       - run: pytest -q
+      - name: Restore notification receipts and public TDCC history
+        uses: actions/cache/restore@v4
+        with:
+          path: .stockwatch_state
+          key: stockwatch-v26-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: stockwatch-v26-
+      - run: mkdir -p .stockwatch_state
       - run: python agent.py --mode live --symbols 2330 2317 --notify
         env:
           FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: stock-report
           path: report.json
+      - name: Save successful receipts and public TDCC history
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .stockwatch_state
+          key: stockwatch-v26-${{ github.run_id }}-${{ github.run_attempt }}
