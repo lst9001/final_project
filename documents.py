@@ -72,3 +72,21 @@ def hybrid_document(mode,code,path,q,semantic=False,ocr=False,tables_enabled=Fal
         return rows,info
     finally:
         if auto: Path(path).unlink(missing_ok=True)
+
+
+def preview_pages(path,limit=3):
+    """Render bounded original page previews locally, keeping the PDF layout."""
+    import fitz
+    from rag import read_pdf
+    from PIL import Image
+    raw=read_pdf(path)
+    images=[]
+    with fitz.open(stream=raw,filetype='pdf') as doc:
+        if doc.needs_pass or len(doc)>100: raise ValueError('PDF 加密或超過100頁')
+        for i,page in enumerate(doc):
+            if i>=limit: break
+            rect=page.rect
+            scale=min(2.0,1600/max(rect.width,rect.height,1))
+            pix=page.get_pixmap(matrix=fitz.Matrix(scale,scale),colorspace=fitz.csRGB,alpha=False)
+            images.append((Image.frombytes('RGB',(pix.width,pix.height),pix.samples),f'PDF 第 {i+1} 頁'))
+    return images

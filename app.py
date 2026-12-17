@@ -10,6 +10,8 @@ from news_tools import render_news
 from documents import query_document
 
 CSS="""
+#pdf_raw_text textarea {font-family:ui-monospace,Consolas,monospace !important;white-space:pre !important;overflow-x:auto !important;line-height:1.6 !important;font-size:13px !important;}
+
 .gradio-container {background:#101827 !important;color:#e2e8f0 !important;color-scheme:dark;max-width:1450px !important;margin:auto;--body-background-fill:#101827;--block-background-fill:#172338;--body-text-color:#e2e8f0;--input-background-fill:#1e293b;--border-color-primary:#334155;--background-fill-primary:#172338;--background-fill-secondary:#1e293b;--table-text-color:#e2e8f0;--table-even-background-fill:#172338;--table-odd-background-fill:#202e42;--table-border-color:#334155;}
 .gradio-container table th,.gradio-container [role=columnheader] {background:#26364d !important;color:#f8fafc !important;font-weight:700;}
 .gradio-container table td,.gradio-container [role=gridcell] {color:#e2e8f0 !important;background:#172338 !important;border-color:#334155 !important;white-space:pre-wrap;}
@@ -227,6 +229,24 @@ def quick_document(mode,code,path,q,tables_enabled=False,ocr=False):
     df=pd.DataFrame([[x.get(k) for k in ('id','page','kind','text','similarity','lexical','semantic','file','source_url')] for x in rows],columns=RAG_HEADERS)
     return status,info['preview'],df
 
+def readable_document(mode,code,path,q,tables_enabled=False,ocr=False):
+    from documents import official_document,preview_pages
+    auto=mode=='官方公司資料（非完整財報）'
+    url=None
+    if auto: path,url=official_document(symbols(code)[0])
+    try:
+        status,preview,df=quick_document('自行上傳',code,path,q,tables_enabled,ocr)
+        if auto:
+            status+='\n官方來源：'+url
+            if '來源連結' in df.columns: df['來源連結']=url
+        try: images=preview_pages(path)
+        except Exception:
+            images=[]
+            status+='\n原始頁面預覽未能產生；仍可查看檢索文字。'
+        return status,preview,df,images
+    finally:
+        if auto: Path(path).unlink(missing_ok=True)
+
 def capture_ui(code,broker):
     from speed import save_snapshot
     s=symbols(code)[0]
@@ -263,8 +283,8 @@ def extract_ui(mode,code,path,tables_enabled,ocr):
         if auto: Path(path).unlink(missing_ok=True)
 
 def build():
-    with gr.Blocks(title='Stock Watch Agent v2.7.3 Demo',analytics_enabled=False) as app:
-        gr.Markdown('# STOCK WATCH  /  AI 股票研究與監控助手\n**v2.7.3 · 快速 Demo · 規則分析與原文檢索**  |  研究工具，不提供真實下單。',elem_id='hero')
+    with gr.Blocks(title='Stock Watch Agent v2.7.4 Demo',analytics_enabled=False) as app:
+        gr.Markdown('# STOCK WATCH  /  AI 股票研究與監控助手\n**v2.7.4 · 快速 Demo · 規則分析與原文檢索**  |  研究工具，不提供真實下單。',elem_id='hero')
         with gr.Row():
             mode=gr.Radio(['demo','snapshot','live'],value='demo',label='資料模式（demo 合成；snapshot 歷史真實快照；live 外部查詢）'); code=gr.Textbox(value='2330,2317',label='觀察清單（逗號分隔；單股分析使用第一檔）'); broker=gr.Checkbox(label='啟用付費券商分點',value=False)
         with gr.Tab('01 綜合儀表板'):
@@ -294,11 +314,15 @@ def build():
                 term_buttons=[(term,gr.Button(term)) for term in ['營收','毛利率','每股盈餘 EPS','營運展望']]
             pb=gr.Button('快速檢索原文與頁碼',variant='primary')
             status_r=gr.Textbox(label='PDF 解析狀態與耗時',lines=5,interactive=False)
-            preview_r=gr.Textbox(label='原文預覽（前3頁）',lines=8,interactive=False)
             po=gr.Dataframe(headers=RAG_HEADERS,interactive=False,label='中文檢索證據')
-            pb.click(guard(quick_document),[dm,code,pdf,pq,tables_opt,ocr],[status_r,preview_r,po])
+            with gr.Accordion('原始財報頁面預覽（前3頁，點擊放大）',open=True):
+                gr.Markdown('保留 PDF 原始表格、日期、幣別與欄位排列；可點選頁面放大核對。')
+                page_gallery=gr.Gallery(label='原始 PDF 頁面',columns=1,rows=1,height=520,object_fit='contain',allow_preview=True)
+            with gr.Accordion('文字擷取預覽（除錯用途）',open=False):
+                preview_r=gr.Textbox(label='擷取文字（前3頁，可能不保留表格結構）',lines=8,interactive=False,elem_id='pdf_raw_text')
+            pb.click(guard(readable_document),[dm,code,pdf,pq,tables_opt,ocr],[status_r,preview_r,po,page_gallery])
             for term,button in term_buttons:
-                button.click(lambda t=term:t,[],pq,queue=False).then(guard(quick_document),[dm,code,pdf,pq,tables_opt,ocr],[status_r,preview_r,po])
+                button.click(lambda t=term:t,[],pq,queue=False).then(guard(readable_document),[dm,code,pdf,pq,tables_opt,ocr],[status_r,preview_r,po,page_gallery])
             ex=gr.Button('一鍵擷取四項財報重點'); exout=gr.Dataframe(headers=['項目','候選數值','PDF 頁碼','原文','注意事項'],interactive=False); ex.click(guard(extract_ui),[dm,code,pdf,tables_opt,ocr],exout)
             gr.Markdown('官方模式為公司資料，非完整財報。候選數字不是已驗證財務指標，期間與單位須核對。')
         with gr.Tab('04 策略回測'):
