@@ -86,3 +86,9 @@ def test_premarket_ui_bot_and_time(monkeypatch,tmp_path):
     b=bot.Bot('demo',tmp_path/'watch.json'); assert '合成資料' in b.handle('/premarket') and '/premarket' in b.handle('/help')
     monkeypatch.setattr(premarket,'fm',lambda *a:pytest.fail('非試撮時段不得查詢'))
     with pytest.raises(ValueError): premarket.breadth(datetime(2026,12,17,13,tzinfo=ZoneInfo('Asia/Taipei')))
+
+
+def test_demo_bot_no_llm(monkeypatch,tmp_path):
+    monkeypatch.setattr(agent,'ai_agent',lambda *a:pytest.fail('unexpected LLM'))
+    b=bot.Bot('demo',tmp_path/'watch.json')
+    assert '不使用 LLM' in b.handle('/ai 2330')

@@ -38,3 +38,6 @@
 ## v2.7 Hybrid RAG
 03 財報分頁支援中英文金融詞彙擴展、字元 TF-IDF、選用本地 BAAI/bge-m3 多語言模型（首次需下載，CPU 較慢）、PDF 頁數/字元/表格/OCR 診斷、前3頁預覽、中文證據表格。文件及向量索引僅保留在程序記憶體（各最多4份），不寫入 GitHub 快取。語意失敗退回文字搜尋並提示。表格使用 PyMuPDF find_tables，掃描 OCR 選用，需 Tesseract eng+chi_tra；不保證表格結構與數字正確。Groq 仍單次生成，原文證據保留。02 文件工具也使用詞彙擴展，但預設不載入語意模型。官方公司資料仍非正式最新財報。模型、OCR、外部 API 需實際驗證，離線測試不下載模型。
 Colab 選用安裝：`%pip install sentence-transformers`；OCR：`!apt-get -qq install tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-tra`，必要時設定 TESSDATA_PREFIX 為語言資料目錄。
+
+## v2.7.1 快速 Demo 版
+七分頁保留，02 改為規則式快速研究，03 改為財報原文檢索。預設 demo 是合成行情；live 為外部資料，可能受網路影響。財報使用中英文金融詞彙＋TF-IDF、快取索引，表格與 OCR 預設關閉，不下載語意模型。網頁、Telegram 自然語言及盤後排程不再呼叫 LLM；保留底層舊模型程式供日後恢復及回歸測試。Groq 金鑰不需要，原金鑰可保留。生成式 AI 開發過程需用實際 Prompt 與結果截圖佐證；本版規則式報告不得稱為 LLM 生成。原 08:50／15:30 排程維持。建議以 2330 demo 展示圖表，再用真實 PDF 查詢毛利率；live 另行驗證。

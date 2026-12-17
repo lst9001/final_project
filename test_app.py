@@ -55,7 +55,7 @@ def test_control_colors():
 def test_tab_order_v26():
     ui = app.build()
     labels = [c['props']['label'] for c in ui.config['components'] if c['type'] == 'tabitem']
-    assert labels == ["01 綜合儀表板","02 Groq AI 研究","03 財報 RAG","04 策略回測","05 盤前市場","06 盤後巡檢與通知","07 排程與限制"]
+    assert labels == ["01 綜合儀表板","02 快速研究","03 財報原文檢索","04 策略回測","05 盤前市場","06 盤後巡檢與通知","07 排程與限制"]
 
 
 def test_financial_answer_single_call(monkeypatch):
@@ -82,3 +82,18 @@ def test_financial_answer_failure_keeps_evidence(monkeypatch):
     monkeypatch.setattr(documents,'query_document',lambda *args:evidence)
     answer,rows=documents.answer_document('自行上傳','2330','demo.pdf','Revenue',client=object())
     assert rows==evidence and '已保留' in answer
+
+
+def test_quick_research_no_llm(monkeypatch):
+    monkeypatch.setattr(agent,'ai_agent',lambda *a:pytest.fail('unexpected LLM'))
+    answer,trace=app.quick_research('demo','2330',False)
+    assert '2330' in answer and '未呼叫 LLM' in trace[0]['方法']
+
+def test_quick_document_no_model(tmp_path,monkeypatch):
+    import fitz,rag
+    p=tmp_path/'sample.pdf'
+    with fitz.open() as d:
+        d.new_page().insert_text((50,50),'Gross margin outlook 55 percent'); d.save(p)
+    monkeypatch.setattr(rag,'_model',lambda:pytest.fail('unexpected model'))
+    status,preview,df=app.quick_document('自行上傳','2330',str(p),'毛利率')
+    assert '耗時' in status and not df.empty

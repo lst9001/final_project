@@ -1,3 +1,10 @@
+# Stock Watch Agent v2.7.1｜快速 Demo 版
+
+## v2.7.1 快速 Demo 版
+七分頁保留，02 改為規則式快速研究，03 改為財報原文檢索。預設 demo 是合成行情；live 為外部資料，可能受網路影響。財報使用中英文金融詞彙＋TF-IDF、快取索引，表格與 OCR 預設關閉，不下載語意模型。網頁、Telegram 自然語言及盤後排程不再呼叫 LLM；保留底層舊模型程式供日後恢復及回歸測試。Groq 金鑰不需要，原金鑰可保留。生成式 AI 開發過程需用實際 Prompt 與結果截圖佐證；本版規則式報告不得稱為 LLM 生成。原 08:50／15:30 排程維持。建議以 2330 demo 展示圖表，再用真實 PDF 查詢毛利率；live 另行驗證。
+
+[開啟 Colab](https://colab.research.google.com/github/lst9001/final_project/blob/main/Stock_Watch_Integrated.ipynb)
+
 # Stock Watch Agent v2.6
 
 **最新版：** 請先閱讀 [v2.6 部署與操作](RELEASE_v26.md)，或直接開啟 [整合版 Colab](https://colab.research.google.com/github/lst9001/final_project/blob/main/Stock_Watch_Integrated.ipynb)。以下為原有功能的補充說明，與新版有衝突時以新版為準。

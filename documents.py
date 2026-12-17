@@ -58,14 +58,14 @@ def answer_document(mode,code,path,q,client=None,evidence=None):
         return 'AI 摘要暫時無法完成（請檢查 Groq 金鑰、額度或網路）；已保留原文證據。', evidence
 
 
-def hybrid_document(mode,code,path,q,semantic=False,ocr=False):
+def hybrid_document(mode,code,path,q,semantic=False,ocr=False,tables_enabled=False):
     from rag import search
     auto=mode=='官方公司資料（非完整財報）'
     url=None
     if auto: path,url=official_document(code)
     elif not path: raise ValueError('請先上傳 PDF')
     try:
-        rows,info=search(path,q,semantic=semantic,ocr=ocr)
+        rows,info=search(path,q,semantic=semantic,ocr=ocr,tables_enabled=tables_enabled)
         if url:
             info['source_url']=url
             for row in rows: row['source_url']=url

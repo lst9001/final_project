@@ -42,7 +42,7 @@ def read_pdf(path):
 _LOCK=threading.RLock()
 
 @lru_cache(maxsize=4)
-def _parse(raw,ocr=False):
+def _parse(raw,ocr=False,tables_enabled=False):
     import fitz
     chunks=[]; preview=[]; warnings=[]; chars=0; tables=0; ocr_pages=0
     with fitz.open(stream=raw,filetype='pdf') as doc:
@@ -65,7 +65,7 @@ def _parse(raw,ocr=False):
             for start in range(0,len(text),650):
                 part=text[max(0,start-100):start+650].strip()
                 if part: chunks.append(dict(id=f'P{i}-{start}',page=i,text=part,kind=kind))
-            if kind=='文字' and hasattr(page,'find_tables'):
+            if tables_enabled and kind=='文字' and hasattr(page,'find_tables'):
                 try:
                     for j,table in enumerate(page.find_tables().tables,1):
                         rows=table.extract()
@@ -93,23 +93,30 @@ def _model():
     return SentenceTransformer(MODEL,device='cpu',trust_remote_code=False)
 
 @lru_cache(maxsize=4)
-def _vectors(raw,ocr):
-    chunks,_=_parse(raw,ocr)
+def _vectors(raw,ocr,tables_enabled=False):
+    chunks,_=_parse(raw,ocr,tables_enabled)
     return np.asarray(_model().encode([x['text'] for x in chunks],batch_size=8,normalize_embeddings=True,show_progress_bar=False))
 
-def search(path,question,k=4,semantic=False,ocr=False,embedder=None):
+@lru_cache(maxsize=4)
+def _lexical_index(raw,ocr,tables_enabled):
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    chunks,_=_parse(raw,ocr,tables_enabled)
+    v=TfidfVectorizer(analyzer='char',ngram_range=(2,4))
+    return v,v.fit_transform([x['text'] for x in chunks])
+
+def search(path,question,k=4,semantic=False,ocr=False,embedder=None,tables_enabled=False):
     from sklearn.feature_extraction.text import TfidfVectorizer
     q=expand_query(question)
     raw=read_pdf(path)
     with _LOCK:
-        chunks,info=_parse(raw,bool(ocr))
+        chunks,info=_parse(raw,bool(ocr),bool(tables_enabled))
         info=dict(info,filename=Path(path).name,expanded_query=q,method='中英關鍵字＋TF-IDF')
         if not chunks:
             info['warnings']=info['warnings']+['無可擷取文字；請啟用 OCR 或更換文件']
             return [],info
         v=TfidfVectorizer(analyzer='char',ngram_range=(2,4))
         try:
-            m=v.fit_transform([x['text'] for x in chunks])
+            v,m=_lexical_index(raw,bool(ocr),bool(tables_enabled))
             lexical=(m@v.transform([q]).T).toarray().ravel()
         except ValueError:
             lexical=np.zeros(len(chunks))
@@ -117,7 +124,7 @@ def search(path,question,k=4,semantic=False,ocr=False,embedder=None):
         if semantic:
             try:
                 if embedder is None:
-                    vec=_vectors(raw,bool(ocr))
+                    vec=_vectors(raw,bool(ocr),bool(tables_enabled))
                     query=np.asarray(_model().encode([question],normalize_embeddings=True,show_progress_bar=False))[0]
                 else:
                     vec=np.asarray(embedder.encode([x['text'] for x in chunks],normalize_embeddings=True))
@@ -143,3 +150,4 @@ def clear_cache():
     with _LOCK:
         _vectors.cache_clear()
         _parse.cache_clear()
+        _lexical_index.cache_clear()

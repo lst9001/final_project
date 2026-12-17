@@ -192,7 +192,7 @@ def deliver_postmarket(symbols,source,rows=None):
             def news_ai():
                 try: ns=agent.news(s,'live')[:3]
                 except Exception: ns=[]
-                body='📰 '+s+'｜近期新聞標題（未讀全文）\n'+('\n'.join(f'{n.get("id","")} {str(n.get("title",""))[:160]} | {n.get("date","")}' for n in ns) or '未取得符合條件新聞')+'\n🤖 AI 摘要\n'+auto_analysis(r,ns)
+                body='📰 '+s+'｜近期新聞標題（未讀全文）\n'+('\n'.join(f'{n.get("id","")} {str(n.get("title",""))[:160]} | {n.get("date","")}' for n in ns) or '未取得符合條件新聞')+'\n規則式報告：請參考前一則數據與警示；新聞僅供查閱。'
                 # Keep links intact and below Telegram message limit.
                 links='\n'.join(str(n['id'])+' '+str(n['url']) for n in ns if n.get('url') and len(str(n['url']))<=450)
                 telegram_send(text=(body[:1600]+('\n新聞來源：\n'+links if links else ''))[:3600])

@@ -6,7 +6,7 @@ import requests
 import agent as a
 from news_tools import NAMES
 from v26 import format_report, premarket_text
-HELP='/stock 2344 綜合分析\n/price 2344 股價\n/chip 2344 籌碼\n/news 2344 新聞\n/compare 2344 2408 比較\n/watchlist 觀察清單\n/add 2344 新增\n/remove 2344 移除\n/report 盤後摘要\n/alerts 異常\n/ai 問題\n/status 狀態\n/premarket 盤前市場報告'
+HELP='/stock 2344 綜合分析\n/price 2344 股價\n/chip 2344 籌碼\n/news 2344 新聞\n/compare 2344 2408 比較\n/watchlist 觀察清單\n/add 2344 新增\n/remove 2344 移除\n/report 盤後摘要\n/alerts 異常\n/ai 已停用；請用 /stock 或 /news\n/status 狀態\n/premarket 盤前市場報告'
 class Bot:
     def __init__(self,mode='live',path='bot_watchlist.json'):
         self.mode=mode; self.path=Path(path); self.watch=['2330','2317']; self.last=None; self.stop=threading.Event(); self.thread=None
@@ -15,7 +15,7 @@ class Bot:
         return format_report(r)
     def handle(self,text):
         text=text.strip()[:1500]; parts=text.split(); cmd=parts[0].split('@')[0] if parts else ''; args=parts[1:]; src=a.Source(self.mode)
-        if cmd in ('/start','/help'): return 'Stock Watch Agent v2.6\n'+HELP
+        if cmd in ('/start','/help'): return 'Stock Watch Agent v2.7.1 Demo\n'+HELP
         if cmd=='/premarket': return premarket_text(self.mode)
         if cmd=='/status': return '監聽中；模式 '+self.mode+'；日線非即時'
         if cmd=='/watchlist': return ', '.join(self.watch)
@@ -38,7 +38,7 @@ class Bot:
         ss=list(dict.fromkeys([s for s,n in NAMES.items() if n.casefold() in text.casefold() or re.search(r'(?<![A-Za-z0-9])'+s+r'(?![A-Za-z0-9])',text,re.I)] + ([self.last] if self.last else [])+self.watch))[:10]
         if ss: self.last=ss[0]
         if not ss: return '請先 /add 股票代號'
-        return a.ai_agent(text,src,ss)['answer'] or 'AI 未回覆'
+        return '快速版不使用 LLM。請使用 /stock '+ss[0]+' 或 /news '+ss[0]+' 查詢。'
     def api(self,method,body):
         try:
             r=requests.post('https://api.telegram.org/bot'+os.environ['TELEGRAM_BOT_TOKEN']+'/'+method,json=body,timeout=40); j=r.json()
@@ -54,7 +54,7 @@ class Bot:
                     offset=u['update_id']+1; m=u.get('message',{}); chat=m.get('chat',{})
                     if chat.get('type')!='private' or chat.get('id')!=owner or not m.get('text'): continue
                     try: answer=self.handle(m['text'])
-                    except Exception: answer='查詢失敗，請檢查代號、資料權限或 Groq 額度。'
+                    except Exception: answer='查詢失敗，請檢查代號、資料權限。'
                     for i in range(0,len(answer),3500): self.api('sendMessage',{'chat_id':owner,'text':answer[i:i+3500]})
             except Exception: self.stop.wait(8)
     def start(self):
