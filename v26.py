@@ -180,9 +180,6 @@ def text_parts(text):
     if current: chunks.append(current)
     return chunks
 
-def send_text_once(key,text):
-    return sum(send_once(key+'|'+str(i),lambda part=part:telegram_send(text=part)) for i,part in enumerate(text_parts(text)))
-
 def deliver_postmarket(symbols,source,rows=None,prepared=None,force=False,strict=True):
     import agent
     if source.mode!='live': return {'sent':0,'skipped':0,'failed':0,'details':[],'note':'非 live 禁止真實推播'}

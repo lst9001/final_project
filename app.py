@@ -102,11 +102,6 @@ def freshness_html(r):
     f=r['freshness']; rows=''.join('<tr><td>'+labels[k]+'</td><td>'+html.escape(str(v['date'] or '無資料'))+'</td><td>'+html.escape(v['status'])+'</td><td>'+html.escape(a.v26.reason(v.get('note',''))+' '+v.get('source',''))+'</td></tr>' for k,v in f['items'].items())
     return '<div class="kpi-card"><strong>資料時效檢查</strong><p>'+html.escape(f['checked_at'])+'</p><table><tr><th>資料</th><th>最新日期</th><th>狀態</th><th>原因／來源</th></tr>'+rows+'</table><p>'+html.escape(f['notice'])+'</p></div>'
 
-def visual_overview(mode,code,broker):
-    s=symbols(code)[0]; src=a.Source(mode,broker); r,p,t=a.analyze(s,src)
-    base=overview(mode,code,broker,_prepared=(r,p,t))
-    return (base[0],cards(r)+freshness_html(r),price_plot(r,p),chip_plot(r,t),*base[6:10],render_news(base[10]),base[11])
-
 def symbols(text):
     ss=list(dict.fromkeys(x.strip().upper() for x in text.replace('，',',').split(',') if x.strip()))
     if not 1<=len(ss)<=10: raise ValueError('請輸入 1–10 檔股票，以逗號分隔')
@@ -129,9 +124,6 @@ def guard(fn):
 def overview(mode,code,broker,_prepared=None):
     s=symbols(code)[0]; src=a.Source(mode,broker); r,p,t=_prepared or a.analyze(s,src); c=r['chip']; tech=r['technical']; f=r['fundamental'];
     fig=None
-    if _prepared is None:
-        with plt.style.context('dark_background'):
-            fig=a.dashboard(r,p,t); fig.patch.set_facecolor('#101827')
     inst=pd.DataFrame.from_dict(c.get('institution',{}),orient='index').rename(index={'foreign':'外資','trust':'投信','dealer':'自營商'}).rename_axis('法人').reset_index()
     inst=inst.rename(columns={'streak':'連續天數（負為賣超）',**{f'net{n}':f'{n}日淨額' for n in (5,10,20,60)}})
     try: ns=a.news(s,mode)
@@ -288,8 +280,8 @@ def extract_ui(mode,code,path,tables_enabled,ocr):
         if auto: Path(path).unlink(missing_ok=True)
 
 def build():
-    with gr.Blocks(title='Stock Watch Agent v2.7.5 Demo',analytics_enabled=False) as app:
-        gr.Markdown('# STOCK WATCH  /  AI 股票研究與監控助手\n**v2.7.5 · 快速 Demo · 規則分析與原文檢索**  |  研究工具，不提供真實下單。',elem_id='hero')
+    with gr.Blocks(title='Stock Watch Agent v2.7.6 Demo',analytics_enabled=False) as app:
+        gr.Markdown('# STOCK WATCH  /  AI 股票研究與監控助手\n**v2.7.6 · 快速 Demo · 規則分析與原文檢索**  |  研究工具，不提供真實下單。',elem_id='hero')
         with gr.Row():
             mode=gr.Radio(['demo','snapshot','live'],value='demo',label='資料模式（demo 合成；snapshot 歷史真實快照；live 外部查詢）'); code=gr.Textbox(value='2330,2317',label='觀察清單（逗號分隔；單股分析使用第一檔）'); broker=gr.Checkbox(label='啟用付費券商分點',value=False)
         with gr.Tab('01 綜合儀表板'):
@@ -369,7 +361,7 @@ def build():
             check.click(a.v26.telegram_check,[],no)
             nb.click(guard(lambda *args:notify(*args,detailed=True)),[mode,code,broker,confirm,force,saved_scan],[no,nd])
         with gr.Tab('07 排程與限制'):
-            gr.Markdown('GitHub Actions 排程保留於完整 ZIP 的 `.github/workflows/monitor.yml`；台灣時間平日 15:30。需自行部署與驗證，Colab 關閉即停止網頁。美股僅日線與新聞；分點需權限；新聞僅標題；籌碼權重未校準。')
+            gr.Markdown('GitHub Actions 排程位於 GitHub 的 `.github/workflows/monitor.yml`；台灣時間平日 15:30。需自行部署與驗證，Colab 關閉即停止網頁。美股僅日線與新聞；分點需權限；新聞僅標題；籌碼權重未校準。')
     return app
 
 def launch(share=False):

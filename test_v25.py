@@ -23,4 +23,4 @@ def test_bot(tmp_path):
 def test_missing_pdf():
     from documents import search_document
     with pytest.raises(ValueError,match='上傳'): search_document('自行上傳','2330',None,'毛利率')
-def test_freshness_ui(): assert '資料時效檢查' in app.visual_overview('demo','2330',False)[1]
+def test_freshness_ui(): assert '資料時效檢查' in list(app.staged_overview('demo','2330',False))[-1][1]

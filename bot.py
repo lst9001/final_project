@@ -15,7 +15,7 @@ class Bot:
         return format_report(r)
     def handle(self,text):
         text=text.strip()[:1500]; parts=text.split(); cmd=parts[0].split('@')[0] if parts else ''; args=parts[1:]; src=a.Source(self.mode)
-        if cmd in ('/start','/help'): return 'Stock Watch Agent v2.7.1 Demo\n'+HELP
+        if cmd in ('/start','/help'): return 'Stock Watch Agent v2.7.6 Demo\n'+HELP
         if cmd=='/premarket': return premarket_text(self.mode)
         if cmd=='/status': return '監聽中；模式 '+self.mode+'；日線非即時'
         if cmd=='/watchlist': return ', '.join(self.watch)

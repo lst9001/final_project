@@ -156,15 +156,6 @@ def backtest(p,fast=5,slow=20,fee=.001425,tax=.003,slippage=.001):
         cash=units*float(x.close.iloc[-1])*(1-slippage)*(1-fee-tax); equity[-1]=cash; wins.append(cash>entry); trades+=1
     e=pd.Series(equity,index=x.date); ret=e.pct_change().dropna(); sd=ret.std(); return {'total_return_pct':float((e.iloc[-1]-1)*100),'mdd_pct':float((e/e.cummax()-1).min()*100),'sharpe':float(ret.mean()/sd*np.sqrt(252)) if sd>0 else None,'win_rate_pct':float(np.mean(wins)*100) if wins else None,'orders':trades,'benchmark_pct':float((x.close.iloc[-1]/x.close.iloc[0]-1)*100)},e
 
-def dashboard(report,p,tables):
-    import matplotlib.pyplot as plt
-    fig,ax=plt.subplots(3,1,figsize=(11,10)); p.plot(x='date',y=['close','ma5','ma20','ma60'],ax=ax[0],title=f"{report['symbol']} | {report['mode']} | prices")
-    if 'institution' in tables: tables['institution'].cumsum().plot(ax=ax[1],title='Institutional cumulative net (shares)'); ax[1].set_xticks([])
-    else: ax[1].text(.1,.5,'Institutional data unavailable')
-    if 'holders' in tables: tables['holders'].plot(ax=ax[2],title='Holding size distribution (%)'); ax[2].set_xticks([])
-    else: ax[2].text(.1,.5,'Holder data unavailable')
-    fig.tight_layout(); return fig
-
 def scan(symbols,source):
     results=[]
     for symbol in symbols:

@@ -79,11 +79,6 @@ def _parse(raw,ocr=False,tables_enabled=False):
     if len(chunks)>2500: raise ValueError('文件段落過多，請分割 PDF')
     return chunks,dict(pages=pages,chars=chars,tables=tables,ocr_pages=ocr_pages,warnings=warnings,preview='\n\n'.join(preview))
 
-def inspect_pdf(path,ocr=False):
-    raw=read_pdf(path)
-    with _LOCK: _,info=_parse(raw,bool(ocr))
-    return dict(info,filename=Path(path).name)
-
 @lru_cache(maxsize=4)
 def _lexical_index(raw,ocr,tables_enabled):
     from sklearn.feature_extraction.text import TfidfVectorizer

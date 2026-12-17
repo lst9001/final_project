@@ -28,8 +28,3 @@ def test_rag(tmp_path):
     p=tmp_path/'a.pdf'; d=fitz.open(); d.new_page().insert_text((50,50),'Gross margin outlook is 55 percent.'); d.new_page().insert_text((50,50),'Unrelated equipment'); d.save(p); d.close(); assert __import__('rag').search(p,'Gross margin outlook')[0][0]['page']==1
 
 def test_news_demo(): assert all(x['url'] is None for x in news('2330'))
-def test_dashboard():
-    import matplotlib.pyplot as plt
-    r,p,t=analyze('2330',Source()); f=dashboard(r,p,t); assert len(f.axes)==3; plt.close(f)
-
-

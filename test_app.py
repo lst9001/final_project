@@ -11,7 +11,7 @@ def test_symbols():
     with pytest.raises(ValueError): app.symbols('')
 
 def test_overview():
-    r=app.overview('demo','2330',False); assert len(r)==12 and 'DEMO' in r[0] and r[-1]['評分覆蓋率 %']==100; plt.close(r[5])
+    r=app.overview('demo','2330',False); assert len(r)==12 and 'DEMO' in r[0] and r[-1]['評分覆蓋率 %']==100
 
 def test_backtest_ui():
     m,f=app.simulate('demo','2330',5,20,.1425,.3,.1); assert len(m)==6; plt.close(f)
@@ -30,7 +30,7 @@ def test_pdf_ui(tmp_path):
     assert app.quick_document('自行上傳','2330',str(p),'Gross margin')[2].iloc[0]['PDF 頁碼']==1
 
 def test_visual_dashboard():
-    r=app.visual_overview('demo','2330',False)
+    r=list(app.staged_overview('demo','2330',False))[-1]
     assert len(r)==10 and 'kpi-card' in r[1] and '42.50' in r[1]
     assert len(r[2].data)==5 and r[2].data[-1].type=='bar'
     assert r[3].data[-1].type=='pie' and sum(r[3].data[-1].values)==pytest.approx(100)
