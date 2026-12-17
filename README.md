@@ -1,0 +1,49 @@
+# Stock Watch Agent v2｜操作說明
+
+## Colab（推薦）
+1. 開啟 https://colab.research.google.com/ ，上傳 Stock_Watch_Agent_v23.ipynb。
+2. 按順序執行安裝、核心程式、模擬資料、四面向報告、回測、PDF 檢索、測試。Notebook 自帶程式，不需要另外上傳 agent.py。
+3. 預設 demo 是固定種子合成資料，並非真實 2330 或 2317 歷史行情。
+4. 若要使用真實資料，在左側 Secrets 新增 FINMIND_TOKEN、Groq（選用；程式映射為 GROQ_API_KEY）、TELEGRAM_BOT_TOKEN、TELEGRAM_CHAT_ID（選用），開啟 Notebook 存取權限。執行金鑰載入 cell，修改 MODE='live' 並重新執行分析。美股輸入 NVDA 等英文代號，目前只支援 yfinance 日線及新聞，不提供美股籌碼或基本面。
+5. 開啟 AI 問答 cell 的 RUN_AI=True；API 可能計費。AI 工具只可使用指定觀察清單及已上傳 PDF。新聞僅 Google News RSS 標題、時間、連結，未讀全文，查詢精準度需人工確認。
+6. 上傳文字型 PDF，設定 PDF_PATH；檢索使用字元 n-gram TF-IDF，能顯示頁碼與原文，AI 問答需另開 RUN_AI。掃描圖檔、複雜表格、跨頁財報未支援。
+7. 推播：BotFather 建立 bot，先向 bot 發訊息，再用 Telegram Bot API getUpdates 查 chat_id（勿公開 token）；設定 SEND=True 且 live 模式才會發送。
+8. 分享 Colab 時選擇知道連結者可檢視；清除含個資的輸出，勿將金鑰貼在程式碼。YouTube 示範影片與操作截圖需本人實際錄製。
+
+## 本地／GitHub Actions
+解壓後在資料夾執行 `pip install -r requirements.txt`、`pytest -q`、`python agent.py --mode demo`。真實模式：`python agent.py --mode live --symbols 2330 2317`。加入 `--broker` 才試取分點，需 API 權限；目前只查前一日，非交易日可能無資料。`--notify` 需 Telegram 金鑰且會真的發送。將資料夾內容上傳 GitHub repo 根目錄（含隱藏 .github），Settings → Secrets and variables → Actions 設定三個金鑰，Actions 手動執行 Stock scan 驗證。排程 UTC 07:30（台灣 15:30）週一至五；可能延遲、遇假日仍執行，來源未更新會顯示舊日期。未部署、未驗證遠端執行；不是全天候盤中監控。
+
+## 功能與驗證邊界
+- FinMind v4：價格/成交量、月營收年增、財報三率、法人累積與連續天數、外資持股、集保級距、融資券、借券賣出餘額、選用分點。資料集及部分欄位可能因 API 版本而異；真實回應未驗證，失敗列入 errors；不把借券成交當放空餘額。各表最新日期獨立，不保證同日，複合警示上線前需驗證資料新鮮度。集保級距為代理分類，分點不等於主力。法人淨額以來源原始單位（FinMind 常為股）顯示；融資券依來源單位。
+- 籌碼分數：法人30%、大戶25%、融資20%、借券10%、背離15%，使用簡單 25/50/75 規則；缺值只按有效權重重算，覆蓋不足60%不給分。不是投資建議或勝率。
+- 四面向報告：技術/基本/籌碼 JSON + 新聞標題及 AI 選用解讀；圖表包含均線、法人累積、股權分布。持股健康檢查是多檔觀察清單，不含成本、部位權重或完整除息追蹤。
+- 回測：單檔多頭/空手均線策略，下一日開盤成交、期末收盤平倉、可調成本、MDD、Sharpe（無風險利率0、252日）、勝率、大盤比較未實作（benchmark 是同檔買入持有未扣費）。未處理除權息、停牌、漲跌停、整股限制，非真實可成交績效；不支援任意基本面選股回測。
+- AI 工具選擇：Groq（OpenAI 相容介面） function calling，固定白名單，最多五輪；沒有 API key 時不假裝生成 AI 回答。新聞利多利空、原因分析依 AI 回答，不能確定因果。
+- 測試結果見 test_results.txt：僅離線合成資料及本地 PDF；真實 FinMind、yfinance、RSS、Groq、Telegram、GitHub Actions 及 Colab 雲端尚待驗證。請依實際操作截圖佐證，不得宣稱全功能已驗證。
+
+## 參考文件
+FinMind https://finmind.github.io/tutor/TaiwanMarket/DataList/ ｜API https://api.finmindtrade.com/docs ｜Groq https://console.groq.com/docs/tool-use ｜Telegram https://core.telegram.org/bots/api ｜GitHub https://docs.github.com/actions
+
+## Groq 免費方案
+Colab Secret 名稱沿用 Groq，開啟存取權。AI 區塊設 RUN_AI=True，可在 demo 或 live 使用。預設 openai/gpt-oss-120b，可改 openai/gpt-oss-20b。使用 OpenAI SDK 但請求只送往 Groq，不需 OpenAI 金鑰。免費額度依帳號及模型而定：https://console.groq.com/docs/rate-limits 。429 時暫停後再試。
+
+## v2.3 Gradio 介面（優先使用）
+上傳 Stock_Watch_Agent_v23.ipynb 到 Colab，依序執行四個程式區塊（安裝、寫入核心、Secrets、測試），最後啟動介面。登入帳號 student，密碼由啟動區塊隨機產生或使用 GRADIO_PASSWORD。勿公開密碼或分享給陌生人；分享網址是臨時的，Colab 停止即失效。分享 Notebook 不會分享金鑰。demo 不需要金鑰；Groq AI 仍需 Groq secret。真實推播僅 live 且勾選確認。介面六分頁：綜合、AI、財報、回測、巡檢通知、排程說明。單股使用清單第一檔，多股巡檢使用全清單（最多十檔）。
+本地：`pip install -r requirements.txt`、`pytest -q`、`python app.py`。原 GitHub Actions 排程保持獨立，部署時需完整 ZIP，未驗證實際部署。測試涵蓋 18 組原測試與 10 組介面測試，非真實 API 或 Colab 瀏覽器驗證。主要儀表板採 Plotly 中文互動圖表，回測圖仍為英文。Gradio 基礎驗證非正式生產環境安全控制。
+
+新版：深色表格、八張摘要卡、成交量與股價互動圖、法人累積曲線及股權環形圖。缺資料不補造。
+
+## v2.5 控制項與 Telegram
+雙主題統一深色選項、核取方塊、按鈕、輸入框及分頁。核心分析及通知邏輯不變。
+1. 透過 Telegram @BotFather 執行 /newbot 建立 Bot。將 token 存入 Colab Secrets 的 TELEGRAM_BOT_TOKEN。
+2. 開啟新 Bot 聊天室並傳送 /start。使用 Bot API getUpdates 取得自己的 chat.id，存入 TELEGRAM_CHAT_ID。不要公開 token 或含 token 的網址。
+3. 授權兩個 Secrets 的筆記本存取權，重新執行讀取金鑰的 cell，再啟動 Gradio。
+4. 選 live、輸入觀察清單，在「05 盤後巡檢與通知」勾選確認，再按發送 Telegram。每次重新掃描全清單，即使沒有警示亦發送摘要，包含代號、日期、籌碼分數、警示、缺失資料。demo 禁止發送。
+5. 自動通知：部署 ZIP 內 GitHub Actions，設定 repository Actions secrets FINMIND_TOKEN、TELEGRAM_BOT_TOKEN、TELEGRAM_CHAT_ID，修改 workflow 的 --symbols 清單。預設平日台灣時間 15:30，可能延遲；不是即時監控。排程通知含日期、警示、缺項，不含籌碼分數。兩種通知皆未包含完整 AI 新聞報告。
+
+## v2.5 更新
+- 資料時效：台北時間、五分鐘物件內快取、逐來源日期與估計交易日；平日18:00界線僅為保守估計，未核對交易所休市/停牌與官方公告，不保證最新。月營收按月份、集保按週、財報按季度檢查。不同日期法人/融資與股價不觸發複合警示。借券欄位增加 SBLShortSalesCurrentDayBalance。
+- 新聞：公司名稱及代號、七日時間過濾、去重、卡片連結，仍只讀標題；完整新聞正文與利多利空分類未新增。
+- 財報：手動上傳或嘗試取得 TWSE 公司資料 PDF（非完整財報），正式法說會仍需自行取得。自動下載未線上驗證。
+- Telegram：Notebook 第六段啟動 owner-only polling，僅允許設定的私人聊天室，指令 /help。觀察清單存本地 JSON，Colab 重置會遺失；與 Gradio 清單獨立。/price、/chip 目前回傳綜合報告。自然語言透過 Groq，未線上驗證。停止 bot.stop.set()；勿同時使用其他 polling 或 webhook。Colab 關閉即停止。GitHub Actions 仍為獨立盤後排程，尚未部署；無常駐自動異常去重通知。
+- 保留 v2.5 深色介面及原核心功能，沒有券商下單。所有測試為離線/Mock；不代表真實資料已驗證。
