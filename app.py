@@ -155,6 +155,38 @@ def simulate(mode,code,fast,slow,fee,tax,slip):
         fig,ax=plt.subplots(figsize=(10,4)); fig.patch.set_facecolor('#172338'); ax.set_facecolor('#101827'); ax.plot(e.index,e.values,label='Strategy equity',color='#2dd4bf',linewidth=2); ax.grid(alpha=.2); ax.legend(); ax.set_title(mode.upper()+' | '+s); fig.tight_layout()
     return table(m,{'total_return_pct':'總報酬率 %','mdd_pct':'最大回撤 %','sharpe':'夏普比率','win_rate_pct':'勝率 %','orders':'買賣操作次數','benchmark_pct':'買入持有 %（未扣費）'}),fig
 
+def compare_ui(mode,code,start,end,fast,slow,fast2,slow2,fast3,slow3,fee,tax,slip,capital,marker):
+    import time
+    from backtest_compare import compare,explain
+    tick=time.perf_counter()
+    s=symbols(code)[0]
+    data,_=a.Source(mode).price_only(s)
+    p=a.prices(data['price'])
+    vals=(fast,slow,fast2,slow2,fast3,slow3)
+    if any(v is None or not math.isfinite(v) or int(v)!=v for v in vals): raise ValueError('均線必須為整數')
+    pairs=[(int(fast),int(slow)),(int(fast2),int(slow2)),(int(fast3),int(slow3))]
+    m,curves,dds,trades,period=compare(p,start,end,pairs,fee/100,tax/100,slip/100,capital)
+    colors=['#2dd4bf','#818cf8','#f472b6','#fbbf24']
+    def style(fig,title,y):
+        fig.update_layout(template='plotly_dark',paper_bgcolor='#172338',plot_bgcolor='#101827',title=title,yaxis_title=y,hovermode='x unified',legend=dict(orientation='h'),margin=dict(l=45,r=20,t=65,b=40))
+        return fig
+    eq=go.Figure(); dd=go.Figure()
+    for j,(name,e) in enumerate(curves.items()):
+        c=colors[j%len(colors)]
+        eq.add_trace(go.Scatter(x=e.index,y=e.values,name=name,line=dict(color=c)))
+        dd.add_trace(go.Scatter(x=dds[name].index,y=dds[name].values,name=name,line=dict(color=c)))
+    eq=style(eq,'累積資產（同期間、同成本）','資產（元）')
+    dd=style(dd,'歷史最大回撤比較','回撤 %')
+    sig=go.Figure(go.Scatter(x=period.date,y=period.close,name='收盤價',line=dict(color='#94a3b8')))
+    selected=list(curves)[0] if marker=='策略 A' else list(curves)[min(1 if marker=='策略 B' else 2,len(curves)-2)]
+    if marker=='買入持有': selected='買入持有'
+    for action,color,shape in [('買入','#f87171','triangle-up'),('賣出','#4ade80','triangle-down')]:
+        t=trades[(trades['策略']==selected)&(trades['動作']==action)]
+        sig.add_trace(go.Scatter(x=t['日期'],y=t['模擬成交價'],mode='markers',name=action,marker=dict(color=color,symbol=shape,size=11)))
+    sig=style(sig,selected+' 模擬買賣訊號','價格')
+    stat=f'{mode.upper()}｜{s}｜{period.date.min():%Y-%m-%d} ～ {period.date.max():%Y-%m-%d}｜{len(period)} 個交易日｜耗時 {time.perf_counter()-tick:.2f} 秒'
+    return stat,m.round(2),eq,dd,sig,trades.round(4),explain(m)
+
 def scan_ui(mode,codes,broker,include_prepared=False):
     src=a.Source(mode,broker); rows=[]; prepared={}
     for s in symbols(codes):
@@ -283,8 +315,8 @@ def extract_ui(mode,code,path,tables_enabled,ocr):
         if auto: Path(path).unlink(missing_ok=True)
 
 def build():
-    with gr.Blocks(title='Stock Watch Agent v2.7.4 Demo',analytics_enabled=False) as app:
-        gr.Markdown('# STOCK WATCH  /  AI 股票研究與監控助手\n**v2.7.4 · 快速 Demo · 規則分析與原文檢索**  |  研究工具，不提供真實下單。',elem_id='hero')
+    with gr.Blocks(title='Stock Watch Agent v2.7.5 Demo',analytics_enabled=False) as app:
+        gr.Markdown('# STOCK WATCH  /  AI 股票研究與監控助手\n**v2.7.5 · 快速 Demo · 規則分析與原文檢索**  |  研究工具，不提供真實下單。',elem_id='hero')
         with gr.Row():
             mode=gr.Radio(['demo','snapshot','live'],value='demo',label='資料模式（demo 合成；snapshot 歷史真實快照；live 外部查詢）'); code=gr.Textbox(value='2330,2317',label='觀察清單（逗號分隔；單股分析使用第一檔）'); broker=gr.Checkbox(label='啟用付費券商分點',value=False)
         with gr.Tab('01 綜合儀表板'):
@@ -329,6 +361,21 @@ def build():
             with gr.Row(): fast=gr.Number(value=5,label='短均線'); slow=gr.Number(value=20,label='長均線')
             with gr.Row(): fee=gr.Number(value=.1425,label='手續費 %'); tax=gr.Number(value=.3,label='賣出稅 %'); slip=gr.Number(value=.1,label='滑價 %')
             bb=gr.Button('執行歷史回測'); bm=gr.Dataframe(interactive=False,label='績效'); bp=gr.Plot(label='資產曲線'); bb.click(guard(simulate),[mode,code,fast,slow,fee,tax,slip],[bm,bp])
+            gr.Markdown('## 一鍵多策略比較\n三組均線與買入持有使用相同資料期間及交易成本。空白日期使用可取得資料全期間；不會額外下載更早行情。訊號依前一交易日收盤，下一交易日開盤執行；期末收盤平倉。')
+            with gr.Row():
+                bs=gr.Textbox(label='開始日期 YYYY-MM-DD（選填）'); be=gr.Textbox(label='結束日期 YYYY-MM-DD（選填）'); bc=gr.Number(value=100000,label='模擬本金（元）')
+            with gr.Row():
+                f2=gr.Number(value=10,label='策略 B 短均線'); s2=gr.Number(value=30,label='策略 B 長均線')
+                f3=gr.Number(value=20,label='策略 C 短均線'); s3=gr.Number(value=60,label='策略 C 長均線')
+            mk=gr.Radio(['策略 A','策略 B','策略 C','買入持有'],value='策略 A',label='買賣訊號展示策略')
+            cb=gr.Button('一鍵執行多策略回測',variant='primary')
+            cs=gr.Textbox(label='回測期間與耗時',interactive=False)
+            cm=gr.Dataframe(interactive=False,label='多策略績效及交易成本比較')
+            ce=gr.Plot(label='累積資產曲線比較'); cd=gr.Plot(label='最大回撤曲線'); cg=gr.Plot(label='股價買賣訊號')
+            cl=gr.Dataframe(interactive=False,label='模擬交易明細'); cr=gr.Textbox(label='規則式績效解讀',lines=6,interactive=False)
+            cb.click(guard(compare_ui),[mode,code,bs,be,fast,slow,f2,s2,f3,s3,fee,tax,slip,bc,mk],[cs,cm,ce,cd,cg,cl,cr])
+            gr.Markdown('限制：未完整模擬除權息、最低手續費、整股限制及流動性；夏普以零無風險利率近似。此為歷史研究，非下單或未來預測。')
+
         with gr.Tab('05 盤前市場'):
             from v26 import premarket_ui
             gr.Markdown('美股、VIX、試撮及夜盤；免費試撮權限不足時明確標示，不使用昨日替代。')
