@@ -57,3 +57,17 @@ def test_groq_client_configuration(monkeypatch):
     monkeypatch.setenv('GROQ_API_KEY','fake-test-key')
     ai_agent('test',Source(),['2330'])
     assert seen['base_url']=='https://api.groq.com/openai/v1' and seen['api_key']=='fake-test-key'
+
+
+def test_tool_limit_final_synthesis():
+    from types import SimpleNamespace as N
+    calls=[]
+    def create(**kwargs):
+        calls.append(kwargs)
+        if len(calls)<=5:
+            msg=N(content=None,tool_calls=[N(id='call'+str(len(calls)),function=N(name='document',arguments='{"question":"Revenue"}'))])
+        else:
+            msg=N(content='現有證據不足',tool_calls=None)
+        return N(choices=[N(message=msg)])
+    result=ai_agent('question',Source(),['2330'],client=N(chat=N(completions=N(create=create))))
+    assert len(calls)==6 and 'tools' not in calls[-1] and result['answer']=='現有證據不足'

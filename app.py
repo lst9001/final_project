@@ -164,9 +164,15 @@ def notify(mode,codes,broker,confirm):
     result=deliver_postmarket(symbols(codes),a.Source(mode,broker))
     return f"已發送 {result['sent']} 項；重複通知略過"
 
+def financial_answer(mode,code,path,q):
+    from documents import answer_document
+    if mode=='自行上傳': check_pdf(path)
+    answer,evidence=answer_document(mode,symbols(code)[0],path,q)
+    return answer,pd.DataFrame(evidence)
+
 def build():
     with gr.Blocks(title='Stock Watch Agent v2.6',analytics_enabled=False) as app:
-        gr.Markdown('# STOCK WATCH  /  AI 股票研究與監控助手\n**v2.6 · Groq · 四面向分析**  |  研究工具，不提供真實下單。',elem_id='hero')
+        gr.Markdown('# STOCK WATCH  /  AI 股票研究與監控助手\n**v2.6.1 · Groq · 四面向分析**  |  研究工具，不提供真實下單。',elem_id='hero')
         with gr.Row():
             mode=gr.Radio(['demo','live'],value='demo',label='資料模式（demo 為合成資料）'); code=gr.Textbox(value='2330,2317',label='觀察清單（逗號分隔；單股分析使用第一檔）'); broker=gr.Checkbox(label='啟用付費券商分點',value=False)
         with gr.Tab('01 綜合儀表板'):
@@ -181,7 +187,9 @@ def build():
             q=gr.Textbox(value='分析2330的籌碼與新聞，區分事實與推測並附來源。',label='自然語言問題',lines=3); doc=gr.File(label='選用財報 PDF',file_types=['.pdf'],type='filepath'); b=gr.Button('執行 AI 工具呼叫',variant='primary'); answer=gr.Textbox(label='AI 報告',lines=12,interactive=False); trace=gr.JSON(label='工具呼叫紀錄'); b.click(guard(research),[mode,code,broker,q,doc],[answer,trace])
         with gr.Tab('03 財報 RAG'):
             dm=gr.Radio(['自行上傳','官方公司資料（非完整財報）'],value='自行上傳',label='文件來源'); pdf=gr.File(label='上傳文字型 PDF',file_types=['.pdf'],type='filepath'); pq=gr.Textbox(label='問題',value='毛利率展望'); pb=gr.Button('檢索原文與頁碼'); po=gr.Dataframe(interactive=False,label='檢索證據'); pb.click(guard(lambda dm,code,pdf,q: pd.DataFrame(query_document(dm,symbols(code)[0],pdf,q))),[dm,code,pdf,pq],po)
-            gr.Markdown('官方模式嘗試取得證交所公司資料 PDF，並非完整財報或法說會。正式文件請至 https://mops.twse.com.tw/ 下載。需要 AI 生成答案時，可在 02 分頁上傳文件。')
+            ab=gr.Button('AI 財報分析（Groq）',variant='primary'); ao=gr.Textbox(label='AI 財報答案',lines=12,interactive=False)
+            ab.click(guard(financial_answer),[dm,code,pdf,pq],[ao,po])
+            gr.Markdown('先檢索原文或直接執行 AI 財報分析。AI 僅使用檢索片段，請核對頁碼。英文文件建議使用英文關鍵字。官方模式為公司資料，非完整財報；正式文件請至 https://mops.twse.com.tw/ 下載。')
         with gr.Tab('04 策略回測'):
             with gr.Row(): fast=gr.Number(value=5,label='短均線'); slow=gr.Number(value=20,label='長均線')
             with gr.Row(): fee=gr.Number(value=.1425,label='手續費 %'); tax=gr.Number(value=.3,label='賣出稅 %'); slip=gr.Number(value=.1,label='滑價 %')

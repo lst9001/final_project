@@ -56,3 +56,29 @@ def test_tab_order_v26():
     ui = app.build()
     labels = [c['props']['label'] for c in ui.config['components'] if c['type'] == 'tabitem']
     assert labels == ["01 綜合儀表板","02 Groq AI 研究","03 財報 RAG","04 策略回測","05 盤前市場","06 盤後巡檢與通知","07 排程與限制"]
+
+
+def test_financial_answer_single_call(monkeypatch):
+    import documents
+    from types import SimpleNamespace as N
+    evidence=[{'id':'P1-0','page':1,'text':'Gross margin outlook 55 percent','file':'demo.pdf'}]
+    monkeypatch.setattr(documents,'query_document',lambda *args:evidence)
+    calls=[]
+    def create(**kwargs):
+        calls.append(kwargs)
+        return N(choices=[N(message=N(content='55% [P1-0，PDF 第1頁]'))])
+    answer,rows=documents.answer_document('自行上傳','2330','demo.pdf','Gross margin',client=N(chat=N(completions=N(create=create))))
+    assert len(calls)==1 and 'tools' not in calls[0] and rows==evidence and '55%' in answer
+
+def test_financial_answer_empty(monkeypatch):
+    import documents
+    monkeypatch.setattr(documents,'query_document',lambda *args:[])
+    answer,rows=documents.answer_document('自行上傳','2330','demo.pdf','unknown',client=object())
+    assert not rows and '未找到' in answer
+
+def test_financial_answer_failure_keeps_evidence(monkeypatch):
+    import documents
+    evidence=[{'page':1,'text':'Revenue'}]
+    monkeypatch.setattr(documents,'query_document',lambda *args:evidence)
+    answer,rows=documents.answer_document('自行上傳','2330','demo.pdf','Revenue',client=object())
+    assert rows==evidence and '已保留' in answer

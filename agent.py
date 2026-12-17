@@ -184,7 +184,7 @@ def scan(symbols,source):
     return results
 
 def ai_agent(question,source,symbols,pdf_path=None,client=None):
-    allowed=set(symbols); trace=[]
+    allowed=set(symbols); trace=[]; tool_cache={}
     def run(name,args):
         if name=='document':
             if not pdf_path: return {'error':'未上傳 PDF'}
@@ -211,10 +211,21 @@ def ai_agent(question,source,symbols,pdf_path=None,client=None):
         if not m.tool_calls: return {'answer':m.content,'trace':trace,'mode':source.mode}
         msgs.append({'role':'assistant','content':m.content or '', 'tool_calls':[{'id':c.id,'type':'function','function':{'name':c.function.name,'arguments':c.function.arguments}} for c in m.tool_calls]})
         for call in m.tool_calls:
-            try: args=json.loads(call.function.arguments); result=run(call.function.name,args)
+            try:
+                args=json.loads(call.function.arguments)
+                cache_key=(call.function.name,json.dumps(args,sort_keys=True,ensure_ascii=False))
+                if cache_key not in tool_cache: tool_cache[cache_key]=run(call.function.name,args)
+                result=tool_cache[cache_key]
             except Exception as e: result={'error':type(e).__name__}
             trace.append({'tool':call.function.name,'result':result}); msgs.append({'role':'tool','tool_call_id':call.id,'content':json.dumps(result,ensure_ascii=False,default=str)})
-    return {'answer':'工具呼叫達上限，請縮小問題','trace':trace,'mode':source.mode}
+    # Reserve one bounded final synthesis request without tools.
+    msgs.append({'role':'user','content':'工具階段已結束。只根據已取得的證據直接回答，附來源與頁碼；資料不足請明說，不得猜測。'})
+    try:
+        final=client.chat.completions.create(model=os.getenv('GROQ_MODEL','openai/gpt-oss-120b'),messages=msgs,max_completion_tokens=1600).choices[0].message
+        answer=final.content or '模型未提供最終答案，請查看工具呼叫紀錄中的證據。'
+    except Exception:
+        answer='最終摘要未完成（可能為 API 額度或連線限制），請查看工具呼叫紀錄中的證據。'
+    return {'answer':answer,'trace':trace,'mode':source.mode}
 
 def telegram(text,mode='demo'):
     if mode!='live': return {'sent':False,'reason':'demo 禁止推播'}
