@@ -1,0 +1,198 @@
+import os, json, tempfile, secrets, math, html
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from pathlib import Path
+import gradio as gr
+import pandas as pd
+import matplotlib.pyplot as plt
+import agent as a
+from news_tools import render_news
+from documents import query_document
+
+CSS="""
+.gradio-container {background:#101827 !important;color:#e2e8f0 !important;color-scheme:dark;max-width:1450px !important;margin:auto;--body-background-fill:#101827;--block-background-fill:#172338;--body-text-color:#e2e8f0;--input-background-fill:#1e293b;--border-color-primary:#334155;--background-fill-primary:#172338;--background-fill-secondary:#1e293b;--table-text-color:#e2e8f0;--table-even-background-fill:#172338;--table-odd-background-fill:#202e42;--table-border-color:#334155;}
+.gradio-container table th,.gradio-container [role=columnheader] {background:#26364d !important;color:#f8fafc !important;font-weight:700;}
+.gradio-container table td,.gradio-container [role=gridcell] {color:#e2e8f0 !important;background:#172338 !important;border-color:#334155 !important;white-space:pre-wrap;}
+.gradio-container table tr:nth-child(even) td {background:#202e42 !important;}
+.gradio-container table td *, .gradio-container table th * {color:inherit !important;}
+.gradio-container table tr:hover td {background:#30435b !important;}
+#hero {background:#172338;border:1px solid #334155;border-radius:14px;padding:20px;}
+.kpi-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin:8px 0;}
+.kpi-card {background:#172338;border:1px solid #334155;border-radius:12px;padding:16px;min-width:0;}
+.kpi-label {color:#a8bbd1;font-size:13px;} .kpi-value {font-size:27px;font-weight:750;margin:8px 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+.kpi-note {color:#a8bbd1;font-size:12px;} .alert-panel {background:#30291e;border:1px solid #8a682f;color:#fde68a;padding:14px;border-radius:10px;margin:10px 0;}
+"""
+THEME=gr.themes.Base(primary_hue='teal',neutral_hue='slate').set(**{k+suffix:v for k,v in {'body_background_fill':'#101827','body_text_color':'#e2e8f0','block_background_fill':'#172338','input_background_fill':'#1e293b','block_border_color':'#334155','table_text_color':'#e2e8f0','table_even_background_fill':'#172338','table_odd_background_fill':'#202e42','table_border_color':'#334155','table_row_focus':'#30435b','block_label_text_color':'#cbd5e1','block_title_text_color':'#f1f5f9'}.items() for suffix in ('','_dark')})
+
+# Set both light and dark tokens: Gradio may follow the browser preference.
+CONTROL_COLORS = {
+    'background_fill_primary':'#172338', 'background_fill_secondary':'#202e42',
+    'panel_background_fill':'#172338', 'body_text_color_subdued':'#a8bbd1',
+    'block_label_background_fill':'#172338', 'block_title_background_fill':'#172338',
+    'input_background_fill_hover':'#26364d', 'input_background_fill_focus':'#202e42',
+    'input_border_color':'#52647c', 'input_border_color_focus':'#2dd4bf',
+    'input_placeholder_color':'#a8bbd1', 'checkbox_background_color':'#101827',
+    'checkbox_background_color_hover':'#26364d', 'checkbox_background_color_focus':'#26364d',
+    'checkbox_background_color_selected':'#0f766e', 'checkbox_border_color':'#8294ab',
+    'checkbox_border_color_selected':'#2dd4bf', 'checkbox_border_color_focus':'#2dd4bf',
+    'checkbox_label_background_fill':'#202e42', 'checkbox_label_background_fill_hover':'#30435b',
+    'checkbox_label_background_fill_selected':'#134e4a', 'checkbox_label_border_color':'#52647c',
+    'checkbox_label_border_color_selected':'#2dd4bf', 'checkbox_label_border_color_hover':'#8294ab',
+    'checkbox_label_text_color':'#f1f5f9', 'checkbox_label_text_color_selected':'#f0fdfa',
+    'button_secondary_background_fill':'#26364d', 'button_secondary_background_fill_hover':'#30435b',
+    'button_secondary_text_color':'#f1f5f9', 'button_secondary_text_color_hover':'#ffffff',
+    'button_secondary_border_color':'#52647c', 'button_secondary_border_color_hover':'#8294ab',
+    'button_primary_background_fill':'#0f766e', 'button_primary_background_fill_hover':'#115e59',
+    'button_primary_text_color':'#ffffff', 'button_primary_text_color_hover':'#ffffff',
+    'button_primary_border_color':'#2dd4bf', 'button_primary_border_color_hover':'#5eead4',
+    'button_cancel_background_fill':'#542d38', 'button_cancel_background_fill_hover':'#703c48',
+    'button_cancel_text_color':'#fff1f2', 'button_cancel_text_color_hover':'#ffffff',
+    'code_background_fill':'#101827', 'link_text_color':'#5eead4',
+}
+THEME.set(**{k+suffix:v for k,v in CONTROL_COLORS.items() for suffix in ('','_dark')})
+CSS += """
+.gradio-container input:not([type=radio]):not([type=checkbox]):not([type=file]),
+.gradio-container textarea, .gradio-container select {background:#1e293b !important;color:#f1f5f9 !important;border-color:#52647c !important;}
+.gradio-container input::placeholder,.gradio-container textarea::placeholder {color:#a8bbd1 !important;opacity:1;}
+.gradio-container label:has(input[type=radio]),.gradio-container label:has(input[type=checkbox]) {background:#202e42 !important;color:#f1f5f9 !important;border-color:#52647c !important;}
+.gradio-container label:has(input[type=radio]:checked),.gradio-container label:has(input[type=checkbox]:checked) {background:#134e4a !important;color:#f0fdfa !important;border-color:#2dd4bf !important;}
+.gradio-container input[type=radio],.gradio-container input[type=checkbox] {accent-color:#14b8a6;}
+.gradio-container [role=tab] {background:#202e42 !important;color:#e2e8f0 !important;}
+.gradio-container [role=tab][aria-selected=true] {background:#134e4a !important;color:#f0fdfa !important;border-bottom:2px solid #2dd4bf !important;}
+.gradio-container :focus-visible {outline:2px solid #5eead4;outline-offset:2px;}
+"""
+
+PALETTE=['#2dd4bf','#fbbf24','#818cf8','#f472b6']
+def style_plot(fig,height):
+    fig.update_layout(template='plotly_dark',paper_bgcolor='#172338',plot_bgcolor='#101827',font=dict(color='#e2e8f0',family='Noto Sans TC, Microsoft JhengHei, Arial, sans-serif'),height=height,margin=dict(l=45,r=22,t=65,b=40),legend=dict(orientation='h',y=-.13),hovermode='x unified')
+    fig.update_xaxes(gridcolor='#26364d'); fig.update_yaxes(gridcolor='#26364d'); return fig
+
+def price_plot(r,p):
+    fig=make_subplots(rows=2,cols=1,shared_xaxes=True,row_heights=[.75,.25],vertical_spacing=.05)
+    for col,label,color in zip(['close','ma5','ma20','ma60'],['收盤價','MA5','MA20','MA60'],PALETTE):
+        fig.add_trace(go.Scatter(x=p.date,y=p[col],name=label,line=dict(color=color,width=2)),row=1,col=1)
+    if 'Trading_Volume' in p:
+        fig.add_trace(go.Bar(x=p.date,y=p.Trading_Volume,name='成交量',marker_color=['#f87171' if v>=0 else '#4ade80' for v in p.close.diff().fillna(0)]),row=2,col=1)
+    fig.update_layout(title=f"{r['symbol']}｜{r['mode'].upper()}｜股價與成交量"); return style_plot(fig,470)
+
+def chip_plot(r,tables):
+    fig=make_subplots(rows=1,cols=2,specs=[[{'type':'xy'},{'type':'domain'}]],subplot_titles=['法人累積淨買賣超（來源原始單位）','最新股權分布 (%)'])
+    if 'institution' in tables:
+        for key,color in zip(['foreign','trust','dealer'],PALETTE):
+            t=tables['institution'];
+            if key in t: fig.add_trace(go.Scatter(x=t.index,y=t[key].cumsum(),name={'foreign':'外資','trust':'投信','dealer':'自營商'}[key],line=dict(color=color,width=2)),row=1,col=1)
+    else: fig.add_annotation(text='法人資料不足',xref='x domain',yref='y domain',x=.5,y=.5,showarrow=False)
+    h=r['chip'].get('holders_pct') or {}; vals=[h.get(k) for k in ('large','middle','small')]
+    if all(isinstance(v,(int,float)) and math.isfinite(v) and v>=0 for v in vals) and sum(vals)>0:
+        fig.add_trace(go.Pie(labels=['大額','中額','小額'],values=vals,hole=.62,textinfo='label+percent',marker_colors=[PALETTE[0],PALETTE[2],PALETTE[1]],sort=False,showlegend=False),row=1,col=2)
+    else: fig.add_annotation(text='股權資料不足',xref='paper',yref='paper',x=.81,y=.5,showarrow=False)
+    return style_plot(fig,340)
+
+def cards(r):
+    t=r['technical']; c=r['chip']; f=r['fundamental']; change=t.get('daily_pct'); score=r.get('score'); alerts=r['alerts']
+    def card(label,value,note='',color='#f1f5f9'):
+        return f'<div class="kpi-card"><div class="kpi-label">{html.escape(label)}</div><div class="kpi-value" style="color:{color}">{html.escape(value)}</div><div class="kpi-note">{html.escape(note)}</div></div>'
+    def pct(v): return '無資料' if v is None else show(v)+'%'
+    items=[card('最新收盤價',show(t.get('close')),str(t.get('date',''))),card('單日漲跌',pct(change),'紅漲綠跌','#f87171' if change is not None and change>0 else '#4ade80' if change is not None and change<0 else '#f1f5f9'),card('籌碼評分','無資料' if score is None else show(score)+' / 100','覆蓋率 '+pct(r.get('score_coverage')),'#fbbf24'),card('異常警示',str(len(alerts))+' 項','規則式偵測','#fbbf24' if alerts else '#2dd4bf'),card('營收年增率',pct(f.get('revenue_yoy')),str(f.get('revenue_date','') or '')),card('毛利率',pct(f.get('gross_margin')),str(f.get('financial_date','') or '')),card('外資持股',pct(c.get('foreign_pct'))),card('五日融資變化',pct(c.get('margin_5d_pct')))]
+    return '<div class="kpi-grid">'+''.join(items)+'</div><div class="alert-panel"><strong>監控結果</strong><br>'+('<br>'.join(html.escape(str(x)) for x in alerts) if alerts else '本次未觸發已可判斷的警示；不代表無風險。')+'</div>'
+
+def freshness_html(r):
+    labels={'price':'行情','institution':'法人','foreign':'外資持股','holders':'集保','margin':'融資券','short':'借券','broker':'分點','revenue':'營收','financial':'財報'}
+    f=r['freshness']; rows=''.join('<tr><td>'+labels[k]+'</td><td>'+html.escape(str(v['date'] or '無資料'))+'</td><td>'+html.escape(v['status'])+'</td></tr>' for k,v in f['items'].items())
+    return '<div class="kpi-card"><strong>資料時效檢查</strong><p>'+html.escape(f['checked_at'])+'</p><table><tr><th>資料</th><th>最新日期</th><th>狀態</th></tr>'+rows+'</table><p>'+html.escape(f['notice'])+'</p></div>'
+
+def visual_overview(mode,code,broker):
+    s=symbols(code)[0]; src=a.Source(mode,broker); r,p,t=a.analyze(s,src)
+    base=overview(mode,code,broker,_prepared=(r,p,t))
+    return (base[0],cards(r)+freshness_html(r),price_plot(r,p),chip_plot(r,t),*base[6:10],render_news(base[10]),base[11])
+
+def symbols(text):
+    ss=list(dict.fromkeys(x.strip().upper() for x in text.replace('，',',').split(',') if x.strip()))
+    if not 1<=len(ss)<=10: raise ValueError('請輸入 1–10 檔股票，以逗號分隔')
+    return [a.validate_symbol(s) for s in ss]
+
+def show(v):
+    if v is None or (isinstance(v,float) and not math.isfinite(v)): return '無資料'
+    if isinstance(v,bool): return '是' if v else '否'
+    if isinstance(v,dict): return '；'.join(f'{ {"large":"大額","middle":"中額","small":"小額"}.get(k,k)}：{show(x)}' for k,x in v.items())
+    if isinstance(v,list): return '；'.join(show(x) for x in v) or '無資料'
+    return f'{v:,.2f}' if isinstance(v,(int,float)) else str(v)
+def table(d,labels): return pd.DataFrame([(label,show(d.get(key))) for key,label in labels.items()],columns=['指標','數值'])
+def guard(fn):
+    def wrapped(*args):
+        try: return fn(*args)
+        except ValueError as e: raise gr.Error(str(e) if 'http' not in str(e) and len(str(e))<150 else '輸入或資料格式錯誤') from None
+        except Exception as e: raise gr.Error('操作失敗：'+type(e).__name__+'。請檢查金鑰及資料權限。') from None
+    return wrapped
+
+def overview(mode,code,broker,_prepared=None):
+    s=symbols(code)[0]; src=a.Source(mode,broker); r,p,t=_prepared or a.analyze(s,src); c=r['chip']; tech=r['technical']; f=r['fundamental'];
+    fig=None
+    if _prepared is None:
+        with plt.style.context('dark_background'):
+            fig=a.dashboard(r,p,t); fig.patch.set_facecolor('#101827')
+    inst=pd.DataFrame.from_dict(c.get('institution',{}),orient='index').rename(index={'foreign':'外資','trust':'投信','dealer':'自營商'}).rename_axis('法人').reset_index()
+    inst=inst.rename(columns={'streak':'連續天數（負為賣超）',**{f'net{n}':f'{n}日淨額' for n in (5,10,20,60)}})
+    try: ns=a.news(s,mode)
+    except Exception: ns=[{'error':'新聞來源無法取得'}]
+    return (f"{mode.upper()}｜{s}｜{tech['date']}｜{r['source']}",show(tech['close']),show(tech['daily_pct'])+' %',show(r['score'])+' / 100',str(len(r['alerts'])),fig,table(f,{'revenue':'月營收','revenue_yoy':'營收年增率 %','gross_margin':'毛利率 %','operating_margin':'營業利益率 %','net_margin':'稅後淨利率 %','revenue_date':'營收日期','financial_date':'財報日期'}),table(tech,{'ma5':'五日線','ma20':'月線','ma60':'季線','volume_ratio':'量比','high20':'前20日收盤高點'}),inst,table(c,{'foreign_pct':'外資持股 %','holders_pct':'股權分布 %','large_delta_pp':'大戶變化（百分點）','margin_balance':'融資餘額','short_margin_balance':'融券餘額','short_margin_ratio':'券資比 %','margin_5d_pct':'五日融資變化 %','sbl_balance':'借券賣出餘額','divergence':'籌碼背離','broker_top5':'分點買超前五','broker_bottom5':'分點賣超前五','broker_top5_share':'分點集中度 %'}),ns,{'警示':r['alerts'],'評分覆蓋率 %':r['score_coverage'],'評分細項':r['score_factors'],'缺失資料':r['errors'],'完整數據':r})
+
+def research(mode,codes,broker,question,pdf):
+    if not question.strip(): raise ValueError('問題空白')
+    if pdf: check_pdf(pdf)
+    r=a.ai_agent(question[:4000],a.Source(mode,broker),symbols(codes),pdf)
+    return ('【'+mode.upper()+'】\n'+(r['answer'] or '模型未返回文字'),r['trace'])
+def check_pdf(path):
+    if not path: raise ValueError('請先上傳文字型 PDF')
+    if not path or Path(path).suffix.lower()!='.pdf' or Path(path).stat().st_size>15*1024*1024: raise ValueError('僅接受 15MB 以下 PDF')
+def retrieve(path,q):
+    check_pdf(path); return pd.DataFrame(a.pdf_search(path,q))
+def simulate(mode,code,fast,slow,fee,tax,slip):
+    s=symbols(code)[0]; _,p,_=a.analyze(s,a.Source(mode)); m,e=a.backtest(p,int(fast),int(slow),fee/100,tax/100,slip/100)
+    with plt.style.context('dark_background'):
+        fig,ax=plt.subplots(figsize=(10,4)); fig.patch.set_facecolor('#172338'); ax.set_facecolor('#101827'); ax.plot(e.index,e.values,label='Strategy equity',color='#2dd4bf',linewidth=2); ax.grid(alpha=.2); ax.legend(); ax.set_title(mode.upper()+' | '+s); fig.tight_layout()
+    return table(m,{'total_return_pct':'總報酬率 %','mdd_pct':'最大回撤 %','sharpe':'夏普比率','win_rate_pct':'勝率 %','orders':'買賣操作次數','benchmark_pct':'買入持有 %（未扣費）'}),fig
+
+def scan_ui(mode,codes,broker):
+    rows=a.scan(symbols(codes),a.Source(mode,broker)); df=pd.DataFrame([{'股票':r['symbol'],'模式':mode,'資料日期':r.get('technical',{}).get('date'),'籌碼分數':r.get('score'),'警示':'；'.join(r['alerts']),'缺失資料':'；'.join(r['errors'])} for r in rows]);
+    with tempfile.NamedTemporaryFile(mode='w',suffix='.json',prefix='stock_report_',delete=False,encoding='utf8') as f: json.dump(rows,f,ensure_ascii=False,indent=2,default=str); path=f.name
+    return df,path,rows
+
+def notify(mode,codes,broker,confirm):
+    if mode!='live' or not confirm: return '未發送：須使用 live 並勾選確認。'
+    rows=a.scan(symbols(codes),a.Source(mode,broker)); msg='盤後巡檢（各來源日期可能不同）\n'+'\n'.join(f"{r['symbol']} {r.get('technical',{}).get('date','無資料')} 分數:{r.get('score')} 警示:{r['alerts']} 缺項:{list(r['errors'])}" for r in rows)
+    return '已發送' if a.telegram(msg,mode)['sent'] else '未發送'
+
+def build():
+    with gr.Blocks(title='Stock Watch Agent v2.5',analytics_enabled=False) as app:
+        gr.Markdown('# STOCK WATCH  /  AI 股票研究與監控助手\n**v2.5 · Groq · 四面向分析**  |  研究工具，不提供真實下單。',elem_id='hero')
+        with gr.Row():
+            mode=gr.Radio(['demo','live'],value='demo',label='資料模式（demo 為合成資料）'); code=gr.Textbox(value='2330,2317',label='觀察清單（逗號分隔；單股分析使用第一檔）'); broker=gr.Checkbox(label='啟用付費券商分點',value=False)
+        with gr.Tab('01 綜合儀表板'):
+            go=gr.Button('取得四面向分析',variant='primary'); status=gr.Textbox(label='來源與資料日期',interactive=False)
+            k=gr.HTML(label='重點摘要')
+            fig=gr.Plot(label='股價與成交量')
+            chips=gr.Plot(label='法人資金與股權分布')
+            with gr.Row(): f=gr.Dataframe(label='基本面',interactive=False); t=gr.Dataframe(label='技術面',interactive=False)
+            i=gr.Dataframe(label='法人流向（來源原始數量單位）',interactive=False); c=gr.Dataframe(label='籌碼細項',interactive=False); n=gr.HTML(label='近期新聞與來源（未讀全文）'); raw=gr.JSON(label='警示、評分與完整數據')
+            go.click(guard(visual_overview),[mode,code,broker],[status,k,fig,chips,f,t,i,c,n,raw])
+        with gr.Tab('02 Groq AI 研究'):
+            q=gr.Textbox(value='分析2330的籌碼與新聞，區分事實與推測並附來源。',label='自然語言問題',lines=3); doc=gr.File(label='選用財報 PDF',file_types=['.pdf'],type='filepath'); b=gr.Button('執行 AI 工具呼叫',variant='primary'); answer=gr.Textbox(label='AI 報告',lines=12,interactive=False); trace=gr.JSON(label='工具呼叫紀錄'); b.click(guard(research),[mode,code,broker,q,doc],[answer,trace])
+        with gr.Tab('03 財報 RAG'):
+            dm=gr.Radio(['自行上傳','官方公司資料（非完整財報）'],value='自行上傳',label='文件來源'); pdf=gr.File(label='上傳文字型 PDF',file_types=['.pdf'],type='filepath'); pq=gr.Textbox(label='問題',value='毛利率展望'); pb=gr.Button('檢索原文與頁碼'); po=gr.Dataframe(interactive=False,label='檢索證據'); pb.click(guard(lambda dm,code,pdf,q: pd.DataFrame(query_document(dm,symbols(code)[0],pdf,q))),[dm,code,pdf,pq],po)
+            gr.Markdown('官方模式嘗試取得證交所公司資料 PDF，並非完整財報或法說會。正式文件請至 https://mops.twse.com.tw/ 下載。需要 AI 生成答案時，可在 02 分頁上傳文件。')
+        with gr.Tab('04 策略回測'):
+            with gr.Row(): fast=gr.Number(value=5,label='短均線'); slow=gr.Number(value=20,label='長均線')
+            with gr.Row(): fee=gr.Number(value=.1425,label='手續費 %'); tax=gr.Number(value=.3,label='賣出稅 %'); slip=gr.Number(value=.1,label='滑價 %')
+            bb=gr.Button('執行歷史回測'); bm=gr.Dataframe(interactive=False,label='績效'); bp=gr.Plot(label='資產曲線'); bb.click(guard(simulate),[mode,code,fast,slow,fee,tax,slip],[bm,bp])
+        with gr.Tab('05 盤後巡檢與通知'):
+            sb=gr.Button('掃描觀察清單'); st=gr.Dataframe(interactive=False); sf=gr.File(label='下載 JSON 報告'); sr=gr.JSON(label='完整巡檢結果'); sb.click(guard(scan_ui),[mode,code,broker],[st,sf,sr]); confirm=gr.Checkbox(label='確認向已設定的 Telegram 聊天室實際發送'); nb=gr.Button('發送 Telegram'); no=gr.Textbox(interactive=False,label='通知狀態'); nb.click(guard(notify),[mode,code,broker,confirm],no)
+        with gr.Tab('06 排程與限制'):
+            gr.Markdown('GitHub Actions 排程保留於完整 ZIP 的 `.github/workflows/monitor.yml`；台灣時間平日 15:30。需自行部署與驗證，Colab 關閉即停止網頁。美股僅日線與新聞；分點需權限；新聞僅標題；籌碼權重未校準。')
+    return app
+
+def launch(share=False):
+    app=build(); password=os.getenv('GRADIO_PASSWORD') or secrets.token_urlsafe(16)
+    if share: print('登入帳號：student；本次密碼：'+password+'（勿公開截圖）')
+    return app.queue(default_concurrency_limit=1).launch(share=share,auth=('student',password) if share else None,theme=THEME,css=CSS,show_error=False,prevent_thread_lock=True)
+if __name__=='__main__': launch()

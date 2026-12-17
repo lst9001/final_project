@@ -1,0 +1,25 @@
+name: Taiwan premarket Telegram
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '50 0 * * 1-5'
+permissions:
+  contents: read
+concurrency:
+  group: premarket-report
+  cancel-in-progress: false
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements-premarket.txt
+      - run: python premarket.py --send
+        env:
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

@@ -1,0 +1,8 @@
+__pycache__/
+.pytest_cache/
+.env
+.env.*
+report.json
+watchlist.json
+*.pem
+.ipynb_checkpoints/
